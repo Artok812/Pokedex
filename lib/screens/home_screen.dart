@@ -10,6 +10,7 @@ import 'roster_screen.dart';
 import 'comparison_screen.dart';
 import 'fakemon_island_screen.dart';
 import 'backup_screen.dart';
+import 'location_screen.dart';
 import '../services/update_service.dart';
 import '../providers/pokemon_provider.dart';
 import '../services/poke_api_service.dart';
@@ -193,6 +194,22 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 icon: Icons.psychology_rounded,
                 title: 'Natures',
                 index: 6,
+              ),
+              ListTile(
+                leading: Icon(Icons.map_outlined, color: Colors.grey[500]),
+                title: const Text(
+                  'Locations',
+                  style: TextStyle(color: Colors.white),
+                ),
+                onTap: () {
+                  Navigator.pop(context); // Close drawer
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const LocationScreen(),
+                    ),
+                  );
+                },
               ),
               ListTile(
                 leading: Icon(Icons.backup_rounded, color: Colors.grey[500]),
