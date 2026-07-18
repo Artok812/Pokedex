@@ -66,11 +66,11 @@ class _StatBarState extends State<StatBar> with SingleTickerProviderStateMixin {
 
   static const Map<String, String> _statAbbreviations = {
     'hp': 'HP',
-    'attack': 'ATK',
-    'defense': 'DEF',
-    'special-attack': 'SpA',
-    'special-defense': 'SpD',
-    'speed': 'SPD',
+    'attack': 'Attack',
+    'defense': 'Defence',
+    'special-attack': 'Spl. Att',
+    'special-defense': 'Spl. Def',
+    'speed': 'Speed',
   };
 
   @override
@@ -82,7 +82,7 @@ class _StatBarState extends State<StatBar> with SingleTickerProviderStateMixin {
       child: Row(
         children: [
           SizedBox(
-            width: 40,
+            width: 75,
             child: Text(
               abbreviation,
               style: TextStyle(

@@ -28,6 +28,7 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
   List<SyncItem> _syncItems = [];
   final Set<String> _selectedItemIds = {};
   bool _isCustomDirectoryInaccessible = false;
+  String? _chosenBackupJsonPath;
 
   late TabController _tabController;
 
@@ -48,6 +49,7 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
     setState(() => _isLoading = true);
     try {
       final customDir = await BackupService.getCustomBackupDirectory();
+      final chosenJsonPath = await BackupService.getChosenBackupJsonPath();
       bool isInaccessible = false;
       if (customDir != null) {
         isInaccessible = !await BackupService.isDirectoryAccessible(customDir);
@@ -62,6 +64,7 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
           _syncItems = items;
           _lastBackupTime = lastTime;
           _customBackupDirectory = customDir;
+          _chosenBackupJsonPath = chosenJsonPath;
           _resolvedBackupFilePath = path;
           _isCustomDirectoryInaccessible = isInaccessible;
           // Clean up selection
@@ -248,7 +251,7 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
     }
   }
 
-  Future<void> _handleImportBackupFile() async {
+  Future<void> _handleChooseBackupJson() async {
     try {
       final result = await FilePicker.pickFiles(
         type: FileType.custom,
@@ -259,17 +262,18 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
       setState(() => _isLoading = true);
 
       final pickedFile = result.files.first;
-      String? content;
-
-      if (pickedFile.bytes != null) {
-        content = utf8.decode(pickedFile.bytes!);
-      } else if (pickedFile.path != null) {
-        final file = File(pickedFile.path!);
-        content = await file.readAsString();
+      if (pickedFile.path == null) {
+        throw 'The selected file path could not be resolved.';
       }
 
-      if (content == null || content.isEmpty) {
-        throw 'The selected file is empty or could not be read.';
+      final file = File(pickedFile.path!);
+      if (!await file.exists()) {
+        throw 'The selected file does not exist.';
+      }
+
+      final content = await file.readAsString();
+      if (content.isEmpty) {
+        throw 'The selected file is empty.';
       }
 
       // Verify the signature and structure
@@ -278,33 +282,16 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
         throw 'Invalid backup file or signature mismatch. The file may have been modified or tampered with.';
       }
 
-      // If the current custom folder is inaccessible, reset it to default folder so writing succeeds
-      final customDir = await BackupService.getCustomBackupDirectory();
-      if (customDir != null) {
-        final accessible = await BackupService.isDirectoryAccessible(customDir);
-        if (!accessible) {
-          await BackupService.setCustomBackupDirectory(null);
-        }
-      }
-
-      final syncFilePath = await BackupService.getSyncFilePath();
-      final targetFile = File(syncFilePath);
+      // Set the chosen JSON path
+      await BackupService.setChosenBackupJsonPath(pickedFile.path!);
       
-      // Ensure the parent directory exists
-      if (!await targetFile.parent.exists()) {
-        await targetFile.parent.create(recursive: true);
-      }
-      
-      await targetFile.writeAsString(content);
-
-      // Force a reload of the items
       await _loadSyncItems();
       _reloadProviders();
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: const Text('Backup file imported and loaded successfully!'),
+            content: const Text('Successfully selected and active backup JSON!'),
             backgroundColor: Colors.greenAccent[700],
             behavior: SnackBarBehavior.floating,
           ),
@@ -316,7 +303,7 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
           context: context,
           builder: (context) => AlertDialog(
             backgroundColor: const Color(0xFF1E1E2E),
-            title: const Text('Import Failed', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
+            title: const Text('Invalid Backup File', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
             content: Text(
               e.toString().replaceAll('Exception: ', ''),
               style: const TextStyle(color: Colors.white70),
@@ -335,6 +322,21 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
         setState(() => _isLoading = false);
       }
     }
+  }
+
+  Future<void> _handleUnchooseBackupJson() async {
+    await BackupService.setChosenBackupJsonPath(null);
+    if (!mounted) return;
+    await _loadSyncItems();
+    if (!mounted) return;
+    _reloadProviders();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('Reverted back to fallback backup folder.'),
+        backgroundColor: Colors.greenAccent[700],
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   Future<void> _handleSaveAll() async {
@@ -1665,6 +1667,8 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
   }
 
   Widget _buildSettingsTab() {
+    final bool isJsonFileActive = _chosenBackupJsonPath != null;
+
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.all(20.0),
@@ -1673,18 +1677,22 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
         children: [
           _buildWarningBanner(),
           const Text(
-            'SYNCHRONIZATION PATHWAY',
+            'PRIMARY BACKUP FILE PATH',
             style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.white38, letterSpacing: 1.5),
           ),
           const SizedBox(height: 14),
 
-          // File Settings Card
+          // Primary: Active JSON File Card
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.02),
+              color: Colors.white.withValues(alpha: isJsonFileActive ? 0.04 : 0.02),
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+              border: Border.all(
+                color: isJsonFileActive
+                    ? AppColors.primary.withValues(alpha: 0.3)
+                    : Colors.white.withValues(alpha: 0.06),
+              ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1693,15 +1701,152 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     const Text(
-                      'Backup File Destination',
-                      style: TextStyle(color: Colors.white70, fontSize: 14, fontWeight: FontWeight.bold),
+                      'Chosen Backup JSON File',
+                      style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
+                    ),
+                    if (isJsonFileActive)
+                      GestureDetector(
+                        onTap: _handleUnchooseBackupJson,
+                        child: const Text(
+                          'Unchoose JSON',
+                          style: TextStyle(color: Colors.redAccent, fontSize: 12, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.04),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        isJsonFileActive ? Icons.file_present_rounded : Icons.file_open_outlined,
+                        color: isJsonFileActive ? AppColors.accent : Colors.white38,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (isJsonFileActive) ...[
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              margin: const EdgeInsets.only(bottom: 4),
+                              decoration: BoxDecoration(
+                                color: Colors.greenAccent[700]!.withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                'ACTIVE (PRECEDES FOLDER)',
+                                style: TextStyle(color: Colors.greenAccent[400], fontSize: 8, fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                            Text(
+                              _chosenBackupJsonPath!,
+                              style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ] else ...[
+                            const Text(
+                              'No custom JSON file chosen',
+                              style: TextStyle(color: Colors.white38, fontSize: 13, fontStyle: FontStyle.italic),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Reads & writes to the fallback folder below.',
+                              style: TextStyle(color: Colors.grey[500], fontSize: 10),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (!isJsonFileActive) ...[
+                      const SizedBox(width: 10),
+                      Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          onTap: _handleChooseBackupJson,
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: AppColors.primary.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+                            ),
+                            child: const Icon(
+                              Icons.file_open_rounded,
+                              color: AppColors.accent,
+                              size: 20,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          const Text(
+            'FALLBACK BACKUP DIRECTORY',
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.white38, letterSpacing: 1.5),
+          ),
+          const SizedBox(height: 14),
+
+          // Fallback settings card
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: isJsonFileActive ? 0.005 : 0.02),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: Colors.white.withValues(alpha: isJsonFileActive ? 0.02 : 0.06)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (isJsonFileActive) ...[
+                  Row(
+                    children: [
+                      const Icon(Icons.info_outline_rounded, size: 12, color: Colors.orangeAccent),
+                      const SizedBox(width: 6),
+                      Text(
+                        'BYPASSED (Syncing with JSON file above)',
+                        style: TextStyle(color: Colors.orangeAccent[200], fontSize: 9, fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Fallback Folder Destination',
+                      style: TextStyle(
+                        color: isJsonFileActive ? Colors.white30 : Colors.white70,
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                     if (_customBackupDirectory != null)
                       GestureDetector(
                         onTap: _handleResetLocation,
-                        child: const Text(
+                        child: Text(
                           'Use Default Folder',
-                          style: TextStyle(color: AppColors.accent, fontSize: 12, fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                            color: isJsonFileActive ? Colors.white24 : AppColors.accent,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                   ],
@@ -1717,7 +1862,7 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
                       ),
                       child: Icon(
                         _customBackupDirectory != null ? Icons.folder_rounded : Icons.share_rounded,
-                        color: Colors.white70,
+                        color: isJsonFileActive ? Colors.white24 : Colors.white70,
                         size: 20,
                       ),
                     ),
@@ -1728,14 +1873,18 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
                         children: [
                           Text(
                             _customBackupDirectory ?? 'Default System Documents Directory',
-                            style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
+                            style: TextStyle(
+                              color: isJsonFileActive ? Colors.white30 : Colors.white,
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                            ),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
                           const SizedBox(height: 4),
                           Text(
                             _resolvedBackupFilePath,
-                            style: TextStyle(color: Colors.grey[500], fontSize: 10),
+                            style: TextStyle(color: isJsonFileActive ? Colors.white12 : Colors.grey[500], fontSize: 10),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -1751,64 +1900,25 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
                         child: Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: AppColors.primary.withValues(alpha: 0.15),
+                            color: isJsonFileActive
+                                ? Colors.white.withValues(alpha: 0.02)
+                                : AppColors.primary.withValues(alpha: 0.15),
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+                            border: Border.all(
+                              color: isJsonFileActive
+                                  ? Colors.white12
+                                  : AppColors.primary.withValues(alpha: 0.3),
+                            ),
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.folder_open_outlined,
-                            color: AppColors.accent,
+                            color: isJsonFileActive ? Colors.white30 : AppColors.accent,
                             size: 20,
                           ),
                         ),
                       ),
                     ),
                   ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 24),
-          const Text(
-            'MANUAL IMPORT / RECOVERY',
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.white38, letterSpacing: 1.5),
-          ),
-          const SizedBox(height: 14),
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.02),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Import Backup JSON File',
-                  style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'If your backup file is located on a custom folder, external drive, or has a different name, you can select and import the JSON file directly. This will verify its signature and copy it to the application\'s active backup directory.',
-                  style: TextStyle(color: Colors.white70, fontSize: 12, height: 1.4),
-                ),
-                const SizedBox(height: 16),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.accent.withValues(alpha: 0.8),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                    onPressed: _handleImportBackupFile,
-                    icon: const Icon(Icons.file_open_rounded, color: Colors.black),
-                    label: const Text(
-                      'Select Backup JSON',
-                      style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
-                    ),
-                  ),
                 ),
               ],
             ),

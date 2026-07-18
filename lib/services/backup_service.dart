@@ -61,6 +61,12 @@ class SyncItem {
       try {
         final decodedLocal = jsonDecode(localVal!);
         final decodedRemote = jsonDecode(remoteVal!);
+        
+        if (decodedRemote is Map) {
+          decodedRemote.remove('custom_image_base64');
+          decodedRemote.remove('custom_image_filename');
+        }
+        
         return _deepEquals(decodedLocal, decodedRemote) ? SyncState.synced : SyncState.mismatch;
       } catch (_) {
         return SyncState.mismatch;
@@ -143,8 +149,12 @@ class BackupService {
 
   /// Resolves the absolute path to the backup JSON file.
   static Future<String> getSyncFilePath() async {
+    final chosenPath = await getChosenBackupJsonPath();
+    if (chosenPath != null && chosenPath.isNotEmpty) {
+      return chosenPath;
+    }
     final customDir = await getCustomBackupDirectory();
-    if (customDir != null) {
+    if (customDir != null && customDir.isNotEmpty) {
       return '$customDir/pokedex_backup.json';
     }
     final appDir = await getApplicationDocumentsDirectory();
@@ -263,6 +273,22 @@ class BackupService {
 
         try {
           final data = jsonDecode(valToParse);
+          
+          if (category == 'teams') {
+            final members = data['members'] as List? ?? [];
+            bool hasMembers = false;
+            for (final m in members) {
+              if (m != null) {
+                hasMembers = true;
+                break;
+              }
+            }
+            if (!hasMembers) continue;
+          } else if (category == 'rosters') {
+            final members = data['members'] as List? ?? [];
+            if (members.isEmpty) continue;
+          }
+
           name = data['name'] ?? 'Unnamed';
           
           if (category == 'teams' || category == 'rosters') {
@@ -339,8 +365,31 @@ class BackupService {
           await Hive.openBox<String>(item.boxName);
         }
         final box = Hive.box<String>(item.boxName);
-        final localVal = box.get(item.id);
+        var localVal = box.get(item.id);
         if (localVal != null) {
+          if (item.boxName == 'fakemon_box') {
+            try {
+              final Map<String, dynamic> data = jsonDecode(localVal);
+              final sprites = data['sprites'] as Map<String, dynamic>? ?? {};
+              final other = sprites['other'] as Map<String, dynamic>? ?? {};
+              final official = other['official-artwork'] as Map<String, dynamic>? ?? {};
+              final artworkUrl = official['front_default'] as String?;
+              if (artworkUrl != null &&
+                  artworkUrl.isNotEmpty &&
+                  !artworkUrl.startsWith('http://') &&
+                  !artworkUrl.startsWith('https://')) {
+                final file = File(artworkUrl);
+                if (await file.exists()) {
+                  final bytes = await file.readAsBytes();
+                  data['custom_image_base64'] = base64Encode(bytes);
+                  data['custom_image_filename'] = file.uri.pathSegments.last;
+                  localVal = jsonEncode(data);
+                }
+              }
+            } catch (e, stackTrace) {
+              LoggerService.error('Failed to embed base64 image in backup', e, stackTrace);
+            }
+          }
           final boxMap = Map<String, dynamic>.from(boxesData[item.boxName] as Map? ?? {});
           boxMap[item.id] = localVal;
           boxesData[item.boxName] = boxMap;
@@ -432,11 +481,43 @@ class BackupService {
           }
           
           if (remoteVal != null) {
+            if (item.boxName == 'fakemon_box') {
+              try {
+                final Map<String, dynamic> data = jsonDecode(remoteVal);
+                final base64String = data['custom_image_base64'] as String?;
+                if (base64String != null && base64String.isNotEmpty) {
+                  final bytes = base64Decode(base64String);
+                  final appDir = await getApplicationDocumentsDirectory();
+                  final filename = data['custom_image_filename'] ?? 'fakemon_${item.id}.png';
+                  final localPath = '${appDir.path}/custom_sprites/$filename';
+                  final file = File(localPath);
+                  if (!await file.parent.exists()) {
+                    await file.parent.create(recursive: true);
+                  }
+                  await file.writeAsBytes(bytes);
+                  
+                  final sprites = Map<String, dynamic>.from(data['sprites'] as Map? ?? {});
+                  final other = Map<String, dynamic>.from(sprites['other'] as Map? ?? {});
+                  final official = Map<String, dynamic>.from(other['official-artwork'] as Map? ?? {});
+                  official['front_default'] = localPath;
+                  other['official-artwork'] = official;
+                  sprites['other'] = other;
+                  data['sprites'] = sprites;
+                  
+                  data.remove('custom_image_base64');
+                  data.remove('custom_image_filename');
+                  remoteVal = jsonEncode(data);
+                }
+              } catch (e, stackTrace) {
+                LoggerService.error('Failed to restore base64 image from backup', e, stackTrace);
+              }
+            }
+
             if (!Hive.isBoxOpen(item.boxName)) {
               await Hive.openBox<String>(item.boxName);
             }
             final box = Hive.box<String>(item.boxName);
-            await box.put(item.id, remoteVal);
+            await box.put(item.id, remoteVal!);
           }
         }
       }
@@ -706,8 +787,17 @@ class BackupService {
       if (val != null) {
         try {
           final data = jsonDecode(val);
-          final List<int> pIds = [];
           final members = data['members'] as List? ?? [];
+          bool hasMembers = false;
+          for (final m in members) {
+            if (m != null) {
+              hasMembers = true;
+              break;
+            }
+          }
+          if (!hasMembers) continue;
+
+          final List<int> pIds = [];
           for (final m in members) {
             if (m != null) {
               final pokemon = m['pokemon'];
@@ -736,8 +826,10 @@ class BackupService {
       if (val != null) {
         try {
           final data = jsonDecode(val);
-          final List<int> pIds = [];
           final members = data['members'] as List? ?? [];
+          if (members.isEmpty) continue;
+
+          final List<int> pIds = [];
           for (final m in members) {
             if (m != null) {
               final pokemon = m['pokemon'];
@@ -911,6 +1003,35 @@ class BackupService {
         await metaBox.delete('backup_directory');
       } else {
         await metaBox.put('backup_directory', path);
+      }
+      
+      // Wipe all saved hashes to force a fresh backup at the new location
+      for (final boxName in boxesToBackup) {
+        await metaBox.delete('${boxName}_hash');
+      }
+      await metaBox.delete('last_backup_time');
+      await metaBox.delete('last_saved_path');
+    }
+  }
+
+  /// Gets the chosen backup JSON file path, if set.
+  static Future<String?> getChosenBackupJsonPath() async {
+    await _ensureInit();
+    final metaBox = Hive.box<String>(_metadataBoxName);
+    return metaBox.get('chosen_backup_json_path');
+  }
+
+  /// Sets the chosen backup JSON file path.
+  static Future<void> setChosenBackupJsonPath(String? path) async {
+    await _ensureInit();
+    final metaBox = Hive.box<String>(_metadataBoxName);
+    
+    final current = metaBox.get('chosen_backup_json_path');
+    if (current != path) {
+      if (path == null) {
+        await metaBox.delete('chosen_backup_json_path');
+      } else {
+        await metaBox.put('chosen_backup_json_path', path);
       }
       
       // Wipe all saved hashes to force a fresh backup at the new location
