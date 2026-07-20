@@ -22,6 +22,7 @@ class Pokemon {
   final String? customRelationMethod;
   final String? customDescription;
   final int genderRate;
+  final List<String> customImages;
 
   Pokemon({
     required this.id,
@@ -43,6 +44,7 @@ class Pokemon {
     this.customRelationMethod,
     this.customDescription,
     this.genderRate = -1,
+    this.customImages = const [],
   });
 
   factory Pokemon.fromJson(Map<String, dynamic> json) {
@@ -114,6 +116,7 @@ class Pokemon {
       customRelationMethod: json['customRelationMethod'] as String?,
       customDescription: json['customDescription'] as String?,
       genderRate: json['genderRate'] as int? ?? -1,
+      customImages: (json['customImages'] as List?)?.map((e) => e as String).toList() ?? const [],
     );
   }
 
@@ -150,6 +153,7 @@ class Pokemon {
       'customRelationMethod': customRelationMethod,
       'customDescription': customDescription,
       'genderRate': genderRate,
+      'customImages': customImages,
     };
   }
 

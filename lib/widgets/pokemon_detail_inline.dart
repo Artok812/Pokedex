@@ -1,4 +1,6 @@
+import 'dart:io';
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/pokemon.dart';
@@ -187,7 +189,6 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
           
           final type = custom.customRelationType;
           bool isEvoOrMega = type == 'evolution' || type == 'mega';
-          bool isVariant = type == 'variant';
           bool isTransformRelated = type == 'related' && (
             custom.name.toLowerCase().contains('bond') || 
             custom.name.toLowerCase().contains('ash') || 
@@ -195,7 +196,7 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
             custom.name.toLowerCase().contains('active')
           );
           
-          if (!isEvoOrMega && !isVariant && !isTransformRelated) return false;
+          if (!isEvoOrMega && !isTransformRelated) return false;
           
           final targetClean = custom.customRelationTarget!.toLowerCase().replaceAll(' ', '-');
           return targetClean == nodeName || targetClean == node.pokemon.name.toLowerCase();
@@ -716,197 +717,100 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
       barrierColor: Colors.black.withValues(alpha: 0.95), // Immersive pitch-black backdrop
       transitionDuration: const Duration(milliseconds: 200),
       pageBuilder: (context, anim1, anim2) {
-        String activeArt = 'normal'; // 'normal' or 'shiny'
+        final isShinyAvailable = !pokemon.isCustom;
+        final normalUrl = pokemon.isCustom 
+            ? pokemon.artworkUrl 
+            : 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${pokemon.id}.png';
+        final shinyUrl = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/shiny/${pokemon.id}.png';
         
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            final isShinyAvailable = !pokemon.isCustom;
-            final normalUrl = pokemon.isCustom 
-                ? pokemon.artworkUrl 
-                : 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${pokemon.id}.png';
-            final shinyUrl = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/shiny/${pokemon.id}.png';
+        final List<String> allImages = pokemon.isCustom
+            ? [
+                if (pokemon.artworkUrl.isNotEmpty) pokemon.artworkUrl,
+                ...pokemon.customImages,
+              ].toSet().toList()
+            : [];
             
-            Widget imageWidget;
-            if (activeArt == 'normal') {
-              imageWidget = pokemon.isCustom
-                  ? OfflineImage(
-                      pokemonId: pokemon.id,
-                      fit: BoxFit.contain,
-                      useArtwork: true,
-                    )
-                  : CachedNetworkImage(
-                      imageUrl: normalUrl,
-                      fit: BoxFit.contain,
-                      placeholder: (context, url) => const Center(
-                        child: CircularProgressIndicator(color: AppColors.primary),
-                      ),
-                      errorWidget: (context, url, error) => const Icon(
-                        Icons.image_not_supported_rounded,
-                        color: Colors.grey,
-                        size: 80,
-                      ),
-                    );
-            } else {
-              imageWidget = CachedNetworkImage(
-                imageUrl: shinyUrl,
-                fit: BoxFit.contain,
-                placeholder: (context, url) => const Center(
-                  child: CircularProgressIndicator(color: AppColors.primary),
-                ),
-                errorWidget: (context, url, error) => const Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.wifi_off_rounded,
-                      color: Colors.white60,
-                      size: 64,
-                    ),
-                    SizedBox(height: 12),
-                    Text(
-                      'Could not load shiny artwork',
-                      style: TextStyle(color: Colors.white60, fontSize: 14),
-                    ),
-                  ],
-                ),
-              );
-            }
+        Widget imageWidget;
+        if (pokemon.isCustom) {
+          imageWidget = OfflineImage(
+            pokemonId: pokemon.id,
+            fit: BoxFit.contain,
+            useArtwork: true,
+          );
+        } else {
+          imageWidget = CachedNetworkImage(
+            imageUrl: normalUrl,
+            fit: BoxFit.contain,
+            placeholder: (context, url) => const Center(
+              child: CircularProgressIndicator(color: AppColors.primary),
+            ),
+            errorWidget: (context, url, error) => const Icon(
+              Icons.image_not_supported_rounded,
+              color: Colors.grey,
+              size: 80,
+            ),
+          );
+        }
 
-            return Scaffold(
-              backgroundColor: Colors.transparent,
-              body: Stack(
-                children: [
-                  // Full Screen Interactive Viewer (maximizes the image space)
-                  Positioned.fill(
-                    child: GestureDetector(
-                      onTap: () => Navigator.pop(context), // Tap outside zoom boundaries to close
-                      child: Container(
-                        color: Colors.transparent,
-                        child: Center(
-                          child: InteractiveViewer(
-                            minScale: 1.0,
-                            maxScale: 6.0,
-                            clipBehavior: Clip.none,
-                            child: Hero(
-                              tag: 'pokemon-artwork-${pokemon.id}',
-                              child: imageWidget,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-
-
-
-                  // Bottom Controls (Normal / Shiny toggles)
-                  Positioned(
-                    bottom: MediaQuery.of(context).padding.bottom + 24,
-                    left: 24,
-                    right: 24,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (isShinyAvailable) ...[
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(16),
-                            child: Container(
-                              height: 54,
-                              padding: const EdgeInsets.all(4),
-                              color: Colors.black.withValues(alpha: 0.6),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: GestureDetector(
-                                      onTap: () {
-                                        setDialogState(() {
-                                          activeArt = 'normal';
-                                        });
-                                      },
-                                      child: Container(
-                                        alignment: Alignment.center,
-                                        decoration: BoxDecoration(
-                                          color: activeArt == 'normal'
-                                              ? AppColors.primary
-                                              : Colors.transparent,
-                                          borderRadius: BorderRadius.circular(12),
-                                        ),
-                                        child: Text(
-                                          'NORMAL FORM',
-                                          style: TextStyle(
-                                            color: activeArt == 'normal'
-                                                ? Colors.black
-                                                : Colors.white70,
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.bold,
-                                            letterSpacing: 0.5,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  Expanded(
-                                    child: GestureDetector(
-                                      onTap: () {
-                                        setDialogState(() {
-                                          activeArt = 'shiny';
-                                        });
-                                      },
-                                      child: Container(
-                                        alignment: Alignment.center,
-                                        decoration: BoxDecoration(
-                                          color: activeArt == 'shiny'
-                                              ? const Color(0xFFFFD600)
-                                              : Colors.transparent,
-                                          borderRadius: BorderRadius.circular(12),
-                                        ),
-                                        child: Text(
-                                          '✨ SHINY FORM',
-                                          style: TextStyle(
-                                            color: activeArt == 'shiny'
-                                                ? Colors.black
-                                                : Colors.white70,
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.bold,
-                                            letterSpacing: 0.5,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ] else ...[
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(16),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                              color: Colors.black.withValues(alpha: 0.6),
-                              child: const Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(Icons.auto_awesome_rounded, color: Colors.blueAccent, size: 16),
-                                  SizedBox(width: 8),
-                                  Text(
-                                    'Custom Imagination Pokémon',
-                                    style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w500),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
+        return _CustomImageViewerDialog(
+          pokemon: pokemon,
+          imageWidget: imageWidget,
+          isShinyAvailable: isShinyAvailable,
+          normalUrl: normalUrl,
+          shinyUrl: shinyUrl,
+          allImages: allImages,
+          buildImageWidget: _buildImageWidget,
         );
       },
     );
+  }
+
+  Widget _buildImageWidget(String path, {BoxFit fit = BoxFit.contain}) {
+    if (kIsWeb || path.startsWith('http://') || path.startsWith('https://')) {
+      if (path.startsWith('http://') || path.startsWith('https://')) {
+        return CachedNetworkImage(
+          imageUrl: path,
+          fit: fit,
+          placeholder: (context, url) => const Center(
+            child: CircularProgressIndicator(color: AppColors.primary),
+          ),
+          errorWidget: (context, url, error) => const Icon(
+            Icons.image_not_supported_rounded,
+            color: Colors.grey,
+            size: 80,
+          ),
+        );
+      } else {
+        return Image.network(
+          path,
+          fit: fit,
+          errorBuilder: (context, error, stackTrace) => const Icon(
+            Icons.image_not_supported_rounded,
+            color: Colors.grey,
+            size: 80,
+          ),
+        );
+      }
+    } else {
+      final file = File(path);
+      if (file.existsSync()) {
+        return Image.file(
+          file,
+          fit: fit,
+          errorBuilder: (context, error, stackTrace) => const Icon(
+            Icons.image_not_supported_rounded,
+            color: Colors.grey,
+            size: 80,
+          ),
+        );
+      } else {
+        return const Icon(
+          Icons.image_not_supported_rounded,
+          color: Colors.grey,
+          size: 80,
+        );
+      }
+    }
   }
 
   @override
@@ -2067,6 +1971,273 @@ class _ObtainabilityDialogState extends State<_ObtainabilityDialog> {
             content,
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _CustomImageViewerDialog extends StatefulWidget {
+  final Pokemon pokemon;
+  final Widget imageWidget;
+  final bool isShinyAvailable;
+  final String normalUrl;
+  final String shinyUrl;
+  final List<String> allImages;
+  final Widget Function(String) buildImageWidget;
+
+  const _CustomImageViewerDialog({
+    required this.pokemon,
+    required this.imageWidget,
+    required this.isShinyAvailable,
+    required this.normalUrl,
+    required this.shinyUrl,
+    required this.allImages,
+    required this.buildImageWidget,
+  });
+
+  @override
+  State<_CustomImageViewerDialog> createState() => _CustomImageViewerDialogState();
+}
+
+class _CustomImageViewerDialogState extends State<_CustomImageViewerDialog> {
+  String _activeArt = 'normal';
+  int _currentImageIndex = 0;
+  late PageController _dialogPageController;
+
+  @override
+  void initState() {
+    super.initState();
+    _dialogPageController = PageController(initialPage: 0);
+  }
+
+  @override
+  void dispose() {
+    _dialogPageController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget imageWidget;
+    if (widget.pokemon.isCustom) {
+      imageWidget = widget.imageWidget;
+    } else {
+      if (_activeArt == 'normal') {
+        imageWidget = widget.imageWidget;
+      } else {
+        imageWidget = CachedNetworkImage(
+          imageUrl: widget.shinyUrl,
+          fit: BoxFit.contain,
+          placeholder: (context, url) => const Center(
+            child: CircularProgressIndicator(color: AppColors.primary),
+          ),
+          errorWidget: (context, url, error) => const Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.wifi_off_rounded,
+                color: Colors.white60,
+                size: 64,
+              ),
+              SizedBox(height: 12),
+              Text(
+                'Could not load shiny artwork',
+                style: TextStyle(color: Colors.white60, fontSize: 14),
+              ),
+            ],
+          ),
+        );
+      }
+    }
+
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: Stack(
+        children: [
+          // Full Screen Interactive Viewer
+          Positioned.fill(
+            child: GestureDetector(
+              onTap: () => Navigator.pop(context), // Tap outside to close
+              child: Container(
+                color: Colors.transparent,
+                child: widget.pokemon.isCustom && widget.allImages.isNotEmpty
+                    ? PageView.builder(
+                        controller: _dialogPageController,
+                        itemCount: widget.allImages.length,
+                        onPageChanged: (idx) {
+                          setState(() {
+                            _currentImageIndex = idx;
+                          });
+                        },
+                        itemBuilder: (context, index) {
+                          return Center(
+                            child: InteractiveViewer(
+                              minScale: 1.0,
+                              maxScale: 6.0,
+                              clipBehavior: Clip.none,
+                              child: Hero(
+                                tag: index == 0
+                                    ? 'pokemon-artwork-${widget.pokemon.id}'
+                                    : 'pokemon-artwork-${widget.pokemon.id}-$index',
+                                child: widget.buildImageWidget(widget.allImages[index]),
+                              ),
+                            ),
+                          );
+                        },
+                      )
+                    : Center(
+                        child: InteractiveViewer(
+                          minScale: 1.0,
+                          maxScale: 6.0,
+                          clipBehavior: Clip.none,
+                          child: Hero(
+                            tag: 'pokemon-artwork-${widget.pokemon.id}',
+                            child: imageWidget,
+                          ),
+                        ),
+                      ),
+              ),
+            ),
+          ),
+          // Close button at top
+          Positioned(
+            top: MediaQuery.of(context).padding.top + 16,
+            right: 16,
+            child: IconButton(
+              icon: const Icon(Icons.close_rounded, color: Colors.white, size: 28),
+              onPressed: () => Navigator.pop(context),
+            ),
+          ),
+          // Bottom Controls (Normal / Shiny toggles or custom image counts)
+          Positioned(
+            bottom: MediaQuery.of(context).padding.bottom + 24,
+            left: 24,
+            right: 24,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (widget.isShinyAvailable) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: Container(
+                      height: 54,
+                      padding: const EdgeInsets.all(4),
+                      color: Colors.black.withValues(alpha: 0.6),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () {
+                                setState(() {
+                                  _activeArt = 'normal';
+                                });
+                              },
+                              child: Container(
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: _activeArt == 'normal'
+                                      ? AppColors.primary
+                                      : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Text(
+                                  'NORMAL FORM',
+                                  style: TextStyle(
+                                    color: _activeArt == 'normal'
+                                        ? Colors.black
+                                        : Colors.white70,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    letterSpacing: 0.5,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () {
+                                setState(() {
+                                  _activeArt = 'shiny';
+                                });
+                              },
+                              child: Container(
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: _activeArt == 'shiny'
+                                      ? const Color(0xFFFFD600)
+                                      : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Text(
+                                  '✨ SHINY FORM',
+                                  style: TextStyle(
+                                    color: _activeArt == 'shiny'
+                                        ? Colors.black
+                                        : Colors.white70,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    letterSpacing: 0.5,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ] else ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                      color: Colors.black.withValues(alpha: 0.6),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(Icons.auto_awesome_rounded, color: Colors.blueAccent, size: 16),
+                              const SizedBox(width: 8),
+                              Text(
+                                widget.allImages.length > 1
+                                    ? 'Image ${_currentImageIndex + 1} of ${widget.allImages.length}'
+                                    : 'Custom Imagination Pokémon',
+                                style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w500),
+                              ),
+                            ],
+                          ),
+                          if (widget.allImages.length > 1) ...[
+                            const SizedBox(height: 8),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: List.generate(
+                                widget.allImages.length,
+                                (index) => Container(
+                                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: _currentImageIndex == index
+                                        ? Colors.white
+                                        : Colors.white24,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

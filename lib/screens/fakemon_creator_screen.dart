@@ -67,6 +67,7 @@ class _FakemonCreatorScreenState extends State<FakemonCreatorScreen> {
 
   // Image
   String? _artworkPath;
+  List<String> _uploadedImages = [];
   bool _isPickingImage = false;
 
   final List<String> _typesList = [
@@ -128,6 +129,10 @@ class _FakemonCreatorScreenState extends State<FakemonCreatorScreen> {
 
       _genderRate = p.genderRate;
       _artworkPath = p.artworkUrl;
+      _uploadedImages = List<String>.from(p.customImages);
+      if (_artworkPath != null && _artworkPath!.isNotEmpty && !_uploadedImages.contains(_artworkPath!)) {
+        _uploadedImages.insert(0, _artworkPath!);
+      }
     }
   }
 
@@ -215,32 +220,38 @@ class _FakemonCreatorScreenState extends State<FakemonCreatorScreen> {
 
     try {
       final picker = ImagePicker();
-      final XFile? image = await picker.pickImage(
-        source: ImageSource.gallery,
+      final List<XFile> images = await picker.pickMultiImage(
         maxWidth: 800,
         maxHeight: 800,
         imageQuality: 85,
       );
 
-      if (image != null) {
-        if (kIsWeb) {
-          setState(() {
-            _artworkPath = image.path;
-          });
-        } else {
-          final appDir = await getApplicationDocumentsDirectory();
-          final fileName = 'fakemon_artwork_${DateTime.now().millisecondsSinceEpoch}.png';
-          final savedFile = await File(image.path).copy('${appDir.path}/$fileName');
-          
-          setState(() {
-            _artworkPath = savedFile.path;
-          });
+      if (images.isNotEmpty) {
+        final List<String> paths = [];
+        final appDir = await getApplicationDocumentsDirectory();
+        for (final image in images) {
+          String finalPath;
+          if (kIsWeb) {
+            finalPath = image.path;
+          } else {
+            final fileName = 'fakemon_artwork_${DateTime.now().millisecondsSinceEpoch}_${paths.length}.png';
+            final savedFile = await File(image.path).copy('${appDir.path}/$fileName');
+            finalPath = savedFile.path;
+          }
+          paths.add(finalPath);
         }
+
+        setState(() {
+          _uploadedImages.addAll(paths);
+          if (_artworkPath == null || _artworkPath!.isEmpty) {
+            _artworkPath = _uploadedImages.first;
+          }
+        });
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to pick image: $e'), backgroundColor: Colors.redAccent),
+          SnackBar(content: Text('Failed to pick images: $e'), backgroundColor: Colors.redAccent),
         );
       }
     } finally {
@@ -248,9 +259,16 @@ class _FakemonCreatorScreenState extends State<FakemonCreatorScreen> {
     }
   }
 
-  void _removeImage() {
+  void _deleteUploadedImage(String path) {
     setState(() {
-      _artworkPath = null;
+      _uploadedImages.remove(path);
+      if (_artworkPath == path) {
+        if (_uploadedImages.isNotEmpty) {
+          _artworkPath = _uploadedImages.first;
+        } else {
+          _artworkPath = null;
+        }
+      }
     });
   }
 
@@ -298,6 +316,10 @@ class _FakemonCreatorScreenState extends State<FakemonCreatorScreen> {
       types.add(_selectedType2!);
     }
 
+    if (_artworkPath != null && _artworkPath!.isNotEmpty && !_uploadedImages.contains(_artworkPath!)) {
+      _uploadedImages.insert(0, _artworkPath!);
+    }
+
     final newFakemon = Pokemon(
       id: id,
       speciesId: id,
@@ -320,6 +342,7 @@ class _FakemonCreatorScreenState extends State<FakemonCreatorScreen> {
           : (relationMethod.isNotEmpty ? relationMethod : null),
       customDescription: desc.isNotEmpty ? desc : null,
       genderRate: _genderRate,
+      customImages: _uploadedImages,
     );
 
     await FakemonStorageService.saveFakemon(newFakemon);
@@ -861,26 +884,51 @@ class _FakemonCreatorScreenState extends State<FakemonCreatorScreen> {
       setState(() {
         _relationTarget = targetDisplayName;
         
-        _selectedType1 = pokemon.types.isNotEmpty ? pokemon.types[0] : 'normal';
-        _selectedType2 = pokemon.types.length > 1 ? pokemon.types[1] : null;
+        // Smart Autofill: only overwrite if set to default 'normal' with no secondary type
+        if (_selectedType1 == 'normal' && _selectedType2 == null) {
+          _selectedType1 = pokemon.types.isNotEmpty ? pokemon.types[0] : 'normal';
+          _selectedType2 = pokemon.types.length > 1 ? pokemon.types[1] : null;
+        }
         
-        _heightController.text = (pokemon.height / 10).toString();
-        _weightController.text = (pokemon.weight / 10).toString();
+        // Only overwrite if empty
+        if (_heightController.text.trim().isEmpty) {
+          _heightController.text = (pokemon.height / 10).toString();
+        }
+        if (_weightController.text.trim().isEmpty) {
+          _weightController.text = (pokemon.weight / 10).toString();
+        }
 
-        _selectedAbility1 = pokemon.abilities.isNotEmpty ? pokemon.abilities[0] : null;
-        _selectedAbility2 = pokemon.abilities.length > 1 ? pokemon.abilities[1] : null;
-        _selectedHiddenAbility = pokemon.abilities.length > 2 ? pokemon.abilities[2] : null;
+        // Only overwrite if null
+        if (_selectedAbility1 == null && pokemon.abilities.isNotEmpty) {
+          _selectedAbility1 = pokemon.abilities[0];
+        }
+        if (_selectedAbility2 == null && pokemon.abilities.length > 1) {
+          _selectedAbility2 = pokemon.abilities[1];
+        }
+        if (_selectedHiddenAbility == null && pokemon.abilities.length > 2) {
+          _selectedHiddenAbility = pokemon.abilities[2];
+        }
 
-        _selectedMoves = List<String>.from(pokemon.moves);
+        // Only overwrite if moves list is empty
+        if (_selectedMoves.isEmpty) {
+          _selectedMoves = List<String>.from(pokemon.moves);
+        }
 
+        // Only overwrite if stat is default (60) or controller is empty
         pokemon.stats.forEach((key, value) {
           if (_stats.containsKey(key)) {
-            _stats[key] = value;
-            _statControllers[key]?.text = '$value';
+            final currentText = _statControllers[key]?.text.trim();
+            if (currentText == null || currentText.isEmpty || currentText == '60') {
+              _stats[key] = value;
+              _statControllers[key]?.text = '$value';
+            }
           }
         });
 
-        _genderRate = genderRate;
+        // Only overwrite gender rate if it's default (-1)
+        if (_genderRate == -1) {
+          _genderRate = genderRate;
+        }
         
         _isLoadingTargets = false;
       });
@@ -1061,6 +1109,7 @@ class _FakemonCreatorScreenState extends State<FakemonCreatorScreen> {
         border: Border.all(color: Colors.grey[850]!),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Align(
             alignment: Alignment.centerLeft,
@@ -1071,59 +1120,151 @@ class _FakemonCreatorScreenState extends State<FakemonCreatorScreen> {
           ),
           const SizedBox(height: 16),
           Center(
-            child: GestureDetector(
-              onTap: _pickImage,
-              child: Container(
-                width: 140,
-                height: 140,
-                decoration: BoxDecoration(
-                  color: Colors.black12,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: _artworkPath != null ? typeColor : Colors.grey[800]!,
-                    width: 2,
-                  ),
-                  gradient: RadialGradient(
-                    colors: [
-                      typeColor.withValues(alpha: 0.1),
-                      typeColor.withValues(alpha: 0.01),
-                    ],
-                  ),
+            child: Container(
+              width: 140,
+              height: 140,
+              decoration: BoxDecoration(
+                color: Colors.black12,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: _artworkPath != null ? typeColor : Colors.grey[800]!,
+                  width: 2,
                 ),
-                child: _artworkPath != null
-                    ? ClipOval(
-                        child: kIsWeb
-                            ? Image.network(
-                                _artworkPath!,
-                                fit: BoxFit.contain,
-                                errorBuilder: (context, error, stackTrace) => const Icon(Icons.catching_pokemon, size: 64, color: Colors.grey),
-                              )
-                            : Image.file(
-                                File(_artworkPath!),
-                                fit: BoxFit.contain,
-                                errorBuilder: (context, error, stackTrace) => const Icon(Icons.catching_pokemon, size: 64, color: Colors.grey),
-                              ),
-                      )
-                    : const Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.camera_alt_outlined, size: 36, color: Colors.grey),
-                          SizedBox(height: 4),
-                          Text('Select Image', style: TextStyle(color: Colors.grey, fontSize: 10, fontWeight: FontWeight.bold)),
-                        ],
-                      ),
+                gradient: RadialGradient(
+                  colors: [
+                    typeColor.withValues(alpha: 0.1),
+                    typeColor.withValues(alpha: 0.01),
+                  ],
+                ),
               ),
+              child: _artworkPath != null
+                  ? ClipOval(
+                      child: kIsWeb
+                          ? Image.network(
+                              _artworkPath!,
+                              fit: BoxFit.contain,
+                              errorBuilder: (context, error, stackTrace) => const Icon(Icons.catching_pokemon, size: 64, color: Colors.grey),
+                            )
+                          : Image.file(
+                              File(_artworkPath!),
+                              fit: BoxFit.contain,
+                              errorBuilder: (context, error, stackTrace) => const Icon(Icons.catching_pokemon, size: 64, color: Colors.grey),
+                            ),
+                    )
+                  : const Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.camera_alt_outlined, size: 36, color: Colors.grey),
+                        SizedBox(height: 4),
+                        Text('No Image Selected', style: TextStyle(color: Colors.grey, fontSize: 10, fontWeight: FontWeight.bold)),
+                      ],
+                    ),
             ),
           ),
-          if (_artworkPath != null) ...[
-            const SizedBox(height: 12),
-            TextButton.icon(
-              style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
-              icon: const Icon(Icons.delete_outline, size: 16),
-              label: const Text('Remove Image', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-              onPressed: _removeImage,
+          const SizedBox(height: 16),
+          const Text(
+            'Uploaded Images (First is default, tap to set default)',
+            style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 90,
+            child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              itemCount: _uploadedImages.length + 1,
+              itemBuilder: (context, index) {
+                if (index == _uploadedImages.length) {
+                  // Add button
+                  return GestureDetector(
+                    onTap: _pickImage,
+                    child: Container(
+                      width: 70,
+                      margin: const EdgeInsets.only(right: 8, top: 4, bottom: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.black26,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Colors.grey[800]!),
+                      ),
+                      child: const Icon(Icons.add_a_photo_outlined, color: Colors.grey, size: 24),
+                    ),
+                  );
+                }
+                
+                final imgPath = _uploadedImages[index];
+                final isPrimary = _artworkPath == imgPath;
+                
+                return GestureDetector(
+                  onTap: () {
+                    setState(() {
+                      _artworkPath = imgPath;
+                    });
+                  },
+                  child: Container(
+                    width: 70,
+                    margin: const EdgeInsets.only(right: 8, top: 4, bottom: 4),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isPrimary ? typeColor : Colors.grey[800]!,
+                        width: isPrimary ? 2 : 1,
+                      ),
+                    ),
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: SizedBox(
+                            width: double.infinity,
+                            height: double.infinity,
+                            child: kIsWeb
+                                ? Image.network(
+                                    imgPath,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => const Icon(Icons.catching_pokemon, color: Colors.grey),
+                                  )
+                                : Image.file(
+                                    File(imgPath),
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => const Icon(Icons.catching_pokemon, color: Colors.grey),
+                                  ),
+                          ),
+                        ),
+                        if (isPrimary)
+                          Positioned(
+                            top: -4,
+                            left: -4,
+                            child: Container(
+                              padding: const EdgeInsets.all(1),
+                              decoration: BoxDecoration(
+                                color: typeColor,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.star_rounded, color: Colors.white, size: 10),
+                            ),
+                          ),
+                        Positioned(
+                          top: -6,
+                          right: -6,
+                          child: GestureDetector(
+                            onTap: () => _deleteUploadedImage(imgPath),
+                            child: Container(
+                              padding: const EdgeInsets.all(1),
+                              decoration: const BoxDecoration(
+                                color: Colors.redAccent,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.close_rounded, color: Colors.white, size: 12),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
-          ],
+          ),
         ],
       ),
     );

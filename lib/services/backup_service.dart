@@ -383,9 +383,31 @@ class BackupService {
                   final bytes = await file.readAsBytes();
                   data['custom_image_base64'] = base64Encode(bytes);
                   data['custom_image_filename'] = file.uri.pathSegments.last;
-                  localVal = jsonEncode(data);
                 }
               }
+
+              // Backup additional images
+              final customImages = data['customImages'] as List?;
+              if (customImages != null && customImages.isNotEmpty) {
+                final List<Map<String, dynamic>> additionalImagesBackup = [];
+                for (final path in customImages) {
+                  if (path is String && path.isNotEmpty && !path.startsWith('http://') && !path.startsWith('https://')) {
+                    final file = File(path);
+                    if (await file.exists()) {
+                      final bytes = await file.readAsBytes();
+                      additionalImagesBackup.add({
+                        'base64': base64Encode(bytes),
+                        'filename': file.uri.pathSegments.last,
+                      });
+                    }
+                  }
+                }
+                if (additionalImagesBackup.isNotEmpty) {
+                  data['additional_images_backup'] = additionalImagesBackup;
+                }
+              }
+
+              localVal = jsonEncode(data);
             } catch (e, stackTrace) {
               LoggerService.error('Failed to embed base64 image in backup', e, stackTrace);
             }
@@ -484,6 +506,8 @@ class BackupService {
             if (item.boxName == 'fakemon_box') {
               try {
                 final Map<String, dynamic> data = jsonDecode(remoteVal);
+                
+                // Restore primary image
                 final base64String = data['custom_image_base64'] as String?;
                 if (base64String != null && base64String.isNotEmpty) {
                   final bytes = base64Decode(base64String);
@@ -506,8 +530,36 @@ class BackupService {
                   
                   data.remove('custom_image_base64');
                   data.remove('custom_image_filename');
-                  remoteVal = jsonEncode(data);
                 }
+
+                // Restore additional images
+                final additionalImagesBackup = data['additional_images_backup'] as List?;
+                if (additionalImagesBackup != null && additionalImagesBackup.isNotEmpty) {
+                  final List<String> restoredPaths = [];
+                  final appDir = await getApplicationDocumentsDirectory();
+                  for (final imgData in additionalImagesBackup) {
+                    if (imgData is Map) {
+                      final base64Str = imgData['base64'] as String?;
+                      final filename = imgData['filename'] as String?;
+                      if (base64Str != null && base64Str.isNotEmpty && filename != null) {
+                        final bytes = base64Decode(base64Str);
+                        final localPath = '${appDir.path}/custom_sprites/$filename';
+                        final file = File(localPath);
+                        if (!await file.parent.exists()) {
+                          await file.parent.create(recursive: true);
+                        }
+                        await file.writeAsBytes(bytes);
+                        restoredPaths.add(localPath);
+                      }
+                    }
+                  }
+                  if (restoredPaths.isNotEmpty) {
+                    data['customImages'] = restoredPaths;
+                  }
+                  data.remove('additional_images_backup');
+                }
+
+                remoteVal = jsonEncode(data);
               } catch (e, stackTrace) {
                 LoggerService.error('Failed to restore base64 image from backup', e, stackTrace);
               }
