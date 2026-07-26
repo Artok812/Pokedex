@@ -1,0 +1,10 @@
+# Future Feature Ideas & Enhancements
+
+## 1. Draggable & Zoomable Evolution Tree Canvas (InteractiveViewer)
+- **Concept**: Wrap the evolution tree view in an `InteractiveViewer` widget in `lib/widgets/pokemon_detail_inline.dart`.
+- **Features**:
+  - Pan/Drag: Allow users to click/touch and drag across the evolution tree canvas in 360 degrees.
+  - Pinch to Zoom / Scale: Support zooming in/out to easily view wide, multi-branched evolution lines (regional forms, custom pre-evolutions, megas).
+  - Floating Reset Button: Add a floating action button (e.g., `Icons.center_focus_strong_rounded`) to instantly re-center the canvas on the active Pokémon.
+- **Benefits**: Eliminates scrolling boundaries and layout overflows, providing a smooth visual experience for large custom evolution trees.
+- **User Interaction**: User shouldnt be able to modify the evolution structure, just drag individual nodes around or zoom in/zoom out. 
