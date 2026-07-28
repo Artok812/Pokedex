@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'pokedex_screen.dart';
@@ -32,6 +33,12 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   late UpdateService _updateService;
   late List<bool> _activated;
 
+  static const List<String> _pokemonTypes = [
+    'normal', 'fire', 'water', 'electric', 'grass', 'ice',
+    'fighting', 'poison', 'ground', 'flying', 'psychic', 'bug',
+    'rock', 'ghost', 'dragon', 'dark', 'steel', 'fairy',
+  ];
+
   List<Widget> get _screens => [
     const PokedexScreen(),
     const TeamDetailScreen(),
@@ -44,7 +51,15 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     FakemonIslandScreen(isActive: _currentIndex == 8),
   ];
 
+  void _selectRandomTypes() {
+    final random = Random();
+    final type1 = _pokemonTypes[random.nextInt(_pokemonTypes.length)];
+    final type2 = _pokemonTypes[random.nextInt(_pokemonTypes.length)];
+    context.read<PokemonProvider>().setTypeFilter(type1, type2, FilterScope.pokedex);
+  }
+
   void setIndex(int index) {
+    final bool returningToHome = index == 0 && _currentIndex != 0;
     setState(() {
       if (_currentIndex == 7 && index != 7) {
         _activated[7] = false;
@@ -52,6 +67,9 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _currentIndex = index;
       _activated[index] = true;
     });
+    if (returningToHome) {
+      _selectRandomTypes();
+    }
   }
 
   @override
@@ -62,6 +80,10 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _updateService = context.read<UpdateService>();
     _updateService.addListener(_onUpdateStatusChanged);
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _selectRandomTypes();
+    });
   }
 
   @override
@@ -112,6 +134,7 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             }
             _currentIndex = 0;
           });
+          _selectRandomTypes();
         }
       },
       child: Scaffold(
@@ -201,14 +224,17 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   'Locations',
                   style: TextStyle(color: Colors.white),
                 ),
-                onTap: () {
+                onTap: () async {
                   Navigator.pop(context); // Close drawer
-                  Navigator.push(
+                  await Navigator.push(
                     context,
                     MaterialPageRoute(
                       builder: (context) => const LocationScreen(),
                     ),
                   );
+                  if (mounted && _currentIndex == 0) {
+                    _selectRandomTypes();
+                  }
                 },
               ),
               ListTile(
@@ -225,14 +251,19 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       builder: (context) => const BackupScreen(),
                     ),
                   );
-                  if (restored == true && mounted) {
-                    setState(() {
-                      _currentIndex = 0;
-                      _activated = List.generate(
-                        _screens.length,
-                        (index) => index == 0,
-                      );
-                    });
+                  if (mounted) {
+                    if (restored == true) {
+                      setState(() {
+                        _currentIndex = 0;
+                        _activated = List.generate(
+                          _screens.length,
+                          (index) => index == 0,
+                        );
+                      });
+                    }
+                    if (_currentIndex == 0) {
+                      _selectRandomTypes();
+                    }
                   }
                 },
               ),

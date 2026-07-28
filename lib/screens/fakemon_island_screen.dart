@@ -823,20 +823,32 @@ class _FakemonIslandScreenState extends State<FakemonIslandScreen> with SingleTi
                       );
                     }).toList(),
                   ),
-                  if (p.customRelationType != null && p.customRelationType != 'new') ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      '${p.customRelationType == 'variant' ? 'Variant' : p.customRelationType == 'evolution' ? 'Evolution' : p.customRelationType == 'mega' ? 'Mega' : 'Related'} of ${p.customRelationTarget}',
-                      style: TextStyle(
-                        color: Colors.grey[500],
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        fontStyle: FontStyle.italic,
+                  Builder(builder: (context) {
+                    final variantOf = p.effectiveVariantOf;
+                    final evolvesFrom = p.effectiveEvolvesFrom;
+                    final rels = <String>[];
+                    if (variantOf != null) rels.add('Variant of $variantOf');
+                    if (evolvesFrom != null) rels.add('Evolves from $evolvesFrom');
+                    if (rels.isEmpty && p.customRelationType != null && p.customRelationType != 'new' && p.customRelationTarget != null) {
+                      rels.add('${p.customRelationType == 'variant' ? 'Variant' : p.customRelationType == 'evolution' ? 'Evolution' : p.customRelationType == 'mega' ? 'Mega' : 'Related'} of ${p.customRelationTarget}');
+                    }
+                    if (rels.isEmpty) return const SizedBox.shrink();
+
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 6.0),
+                      child: Text(
+                        rels.join(' • '),
+                        style: TextStyle(
+                          color: Colors.grey[500],
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          fontStyle: FontStyle.italic,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
+                    );
+                  }),
                 ],
               ),
               trailing: Row(

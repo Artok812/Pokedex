@@ -2057,21 +2057,21 @@ class _CompareChooseDialogState extends State<CompareChooseDialog> {
       list.add(const SizedBox(height: 6));
       
       for (final key in diffKeys) {
-        final val = target[key];
+        final targetVal = target[key];
         
         final formattedKey = key.replaceAll('_', ' ').split(' ').map((word) {
           if (word.isEmpty) return '';
           return word[0].toUpperCase() + word.substring(1);
         }).join(' ');
 
-        if (val == null) {
+        if (targetVal == null) {
           list.add(_buildDiffText(formattedKey, 'None (Deleted)', true));
-        } else if (val is String || val is num || val is bool) {
-          list.add(_buildDiffText(formattedKey, val.toString(), true));
-        } else if (val is List && val.every((e) => e is String || e is num || e is bool)) {
-          list.add(_buildDiffText(formattedKey, val.join(', '), true));
+        } else if (targetVal is String || targetVal is num || targetVal is bool) {
+          list.add(_buildDiffText(formattedKey, targetVal.toString(), true));
+        } else if (targetVal is List && targetVal.every((e) => e is String || e is num || e is bool)) {
+          list.add(_buildDiffText(formattedKey, targetVal.join(', '), true));
         } else {
-          final valStr = const JsonEncoder.withIndent('  ').convert(val);
+          final valStr = const JsonEncoder.withIndent('  ').convert(targetVal);
           list.add(
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
@@ -2103,7 +2103,6 @@ class _CompareChooseDialogState extends State<CompareChooseDialog> {
         }
       }
     }
-    
     return list;
   }
 
@@ -2912,6 +2911,31 @@ class _CompareChooseDialogState extends State<CompareChooseDialog> {
       final String? compareRelTarget = compare['customRelationTarget'];
       final String? relMethod = target['customRelationMethod'];
       final String? compareRelMethod = compare['customRelationMethod'];
+      final String? variantOf = target['customVariantOf'];
+      final String? compareVariantOf = compare['customVariantOf'];
+      final String? evolvesFrom = target['customEvolvesFrom'];
+      final String? compareEvolvesFrom = compare['customEvolvesFrom'];
+      final String? evolvesFromMethod = target['customEvolvesFromMethod'];
+      final String? compareEvolvesFromMethod = compare['customEvolvesFromMethod'];
+
+      // Additional Images comparison
+      final List targetImagesRaw = target['customImages'] as List? ?? [];
+      final List<String> targetImages = targetImagesRaw.map((item) {
+        final str = item.toString();
+        if (str.isEmpty) return str;
+        final segments = Uri.parse(str).pathSegments.where((s) => s.isNotEmpty).toList();
+        return segments.isNotEmpty ? segments.last : str;
+      }).toList();
+
+      final List compareImagesRaw = compare['customImages'] as List? ?? [];
+      final List<String> compareImages = compareImagesRaw.map((item) {
+        final str = item.toString();
+        if (str.isEmpty) return str;
+        final segments = Uri.parse(str).pathSegments.where((s) => s.isNotEmpty).toList();
+        return segments.isNotEmpty ? segments.last : str;
+      }).toList();
+
+      final bool isCustomImagesDiff = targetImages.join(',') != compareImages.join(',');
 
       final List<Widget> children = [];
 
@@ -2957,6 +2981,19 @@ class _CompareChooseDialogState extends State<CompareChooseDialog> {
       }
       if (relMethod != compareRelMethod) {
         children.add(_buildDiffText('Relation Method', relMethod ?? 'None', true));
+      }
+      if (variantOf != compareVariantOf) {
+        children.add(_buildDiffText('Regional Variant Of', variantOf ?? 'None', true));
+      }
+      if (evolvesFrom != compareEvolvesFrom) {
+        children.add(_buildDiffText('Evolves From', evolvesFrom ?? 'None', true));
+      }
+      if (evolvesFromMethod != compareEvolvesFromMethod) {
+        children.add(_buildDiffText('Evolution Method', evolvesFromMethod ?? 'None', true));
+      }
+      if (isCustomImagesDiff) {
+        final targetText = targetImages.isEmpty ? '0 images' : '${targetImages.length} image(s) (${targetImages.join(", ")})';
+        children.add(_buildDiffText('Additional Images', targetText, true));
       }
 
       // Stats diffs
@@ -3025,14 +3062,40 @@ class _CompareChooseDialogState extends State<CompareChooseDialog> {
       children.addAll(_buildUnhandleJsonDiffs(target, compare, {
         'name', 'types', 'abilities', 'height', 'weight', 
         'customRelationType', 'customRelationTarget', 'customRelationMethod', 
+        'customVariantOf', 'customEvolvesFrom', 'customEvolvesFromMethod',
         'stats', 'customDescription', 'moves', 'sprites', 'customImages',
         'custom_image_base64', 'custom_image_filename', 'additional_images_backup'
       }));
       if (children.isEmpty) {
-        children.add(const Padding(
-          padding: EdgeInsets.symmetric(vertical: 12),
-          child: Text('No differences in this section.', style: TextStyle(color: Colors.white30, fontSize: 12)),
-        ));
+        final targetStr = const JsonEncoder.withIndent('  ').convert(target);
+        children.add(
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Raw JSON Differences:', style: TextStyle(color: Colors.amber, fontSize: 11, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 6),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.black45,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.white12),
+                  ),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Text(
+                      targetStr,
+                      style: const TextStyle(color: Colors.white70, fontSize: 10, fontFamily: 'monospace'),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
       }
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: children);
     }

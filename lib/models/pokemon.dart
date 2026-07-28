@@ -20,6 +20,9 @@ class Pokemon {
   final String? customRelationType;
   final String? customRelationTarget;
   final String? customRelationMethod;
+  final String? customVariantOf;
+  final String? customEvolvesFrom;
+  final String? customEvolvesFromMethod;
   final String? customDescription;
   final int genderRate;
   final List<String> customImages;
@@ -42,36 +45,40 @@ class Pokemon {
     this.customRelationType,
     this.customRelationTarget,
     this.customRelationMethod,
+    this.customVariantOf,
+    this.customEvolvesFrom,
+    this.customEvolvesFromMethod,
     this.customDescription,
     this.genderRate = -1,
     this.customImages = const [],
   });
 
   factory Pokemon.fromJson(Map<String, dynamic> json) {
-    // Parse types
-    final types = (json['types'] as List)
-        .map((t) => t['type']['name'] as String)
+    final types = (json['types'] as List? ?? [])
+        .map((t) => (t['type']?['name']?.toString() ?? '').toLowerCase())
+        .where((t) => t.isNotEmpty)
         .toList();
 
-    // Parse stats
-    final stats = <String, int>{};
-    for (final stat in json['stats'] as List) {
-      final statName = stat['stat']['name'] as String;
-      final baseStat = stat['base_stat'] as int;
-      stats[statName] = baseStat;
+    final statsMap = <String, int>{};
+    final statsList = json['stats'] as List? ?? [];
+    for (final s in statsList) {
+      final statName = s['stat']?['name'] as String?;
+      final baseStat = s['base_stat'] as int?;
+      if (statName != null && baseStat != null) {
+        statsMap[statName] = baseStat;
+      }
     }
 
-    // Parse abilities
-    final abilities = (json['abilities'] as List)
-        .map((a) => a['ability']['name'] as String)
+    final abilities = (json['abilities'] as List? ?? [])
+        .map((a) => a['ability']?['name']?.toString() ?? '')
+        .where((a) => a.isNotEmpty)
         .toList();
 
-    // Parse moves
     final moves = (json['moves'] as List? ?? [])
-        .map((m) => m['move']['name'] as String)
+        .map((m) => m['move']?['name']?.toString() ?? '')
+        .where((m) => m.isNotEmpty)
         .toList();
 
-    // Sprites
     final id = json['id'] as int;
     final sprites = json['sprites'] as Map<String, dynamic>? ?? {};
     final spriteUrl = sprites['front_default'] as String? ?? '';
@@ -101,7 +108,7 @@ class Pokemon {
       speciesId: speciesId,
       name: json['name'] as String,
       types: types,
-      stats: stats,
+      stats: statsMap,
       spriteUrl: spriteUrl,
       artworkUrl: artworkUrl,
       shinyArtworkUrl: shinyArtworkUrl,
@@ -114,6 +121,9 @@ class Pokemon {
       customRelationType: json['customRelationType'] as String?,
       customRelationTarget: json['customRelationTarget'] as String?,
       customRelationMethod: json['customRelationMethod'] as String?,
+      customVariantOf: json['customVariantOf'] as String?,
+      customEvolvesFrom: json['customEvolvesFrom'] as String?,
+      customEvolvesFromMethod: json['customEvolvesFromMethod'] as String?,
       customDescription: json['customDescription'] as String?,
       genderRate: json['genderRate'] as int? ?? -1,
       customImages: (json['customImages'] as List?)?.map((e) => e as String).toList() ?? const [],
@@ -151,10 +161,43 @@ class Pokemon {
       'customRelationType': customRelationType,
       'customRelationTarget': customRelationTarget,
       'customRelationMethod': customRelationMethod,
+      'customVariantOf': customVariantOf,
+      'customEvolvesFrom': customEvolvesFrom,
+      'customEvolvesFromMethod': customEvolvesFromMethod,
       'customDescription': customDescription,
       'genderRate': genderRate,
       'customImages': customImages,
     };
+  }
+
+  String? get effectiveVariantOf {
+    if (customVariantOf != null && customVariantOf!.trim().isNotEmpty) {
+      return customVariantOf;
+    }
+    if (customRelationType == 'variant') {
+      return customRelationTarget;
+    }
+    return null;
+  }
+
+  String? get effectiveEvolvesFrom {
+    if (customEvolvesFrom != null && customEvolvesFrom!.trim().isNotEmpty) {
+      return customEvolvesFrom;
+    }
+    if (customRelationType == 'evolution' || customRelationType == 'mega') {
+      return customRelationTarget;
+    }
+    return null;
+  }
+
+  String? get effectiveEvolvesFromMethod {
+    if (customEvolvesFromMethod != null && customEvolvesFromMethod!.trim().isNotEmpty) {
+      return customEvolvesFromMethod;
+    }
+    if (customRelationType == 'evolution' || customRelationType == 'mega') {
+      return customRelationMethod;
+    }
+    return null;
   }
 
   /// Display name with hyphens replaced by spaces, each word capitalized

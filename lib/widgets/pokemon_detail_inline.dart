@@ -80,12 +80,8 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
       
       if (pokemon.isCustom) {
         while (rootMon.isCustom &&
-            rootMon.customRelationTarget != null &&
-            (rootMon.customRelationType == 'evolution' ||
-             rootMon.customRelationType == 'mega' ||
-             rootMon.customRelationType == 'variant' ||
-             rootMon.customRelationType == 'related')) {
-          final targetName = rootMon.customRelationTarget!;
+            (rootMon.effectiveEvolvesFrom != null || rootMon.customRelationTarget != null)) {
+          final targetName = rootMon.effectiveEvolvesFrom ?? rootMon.customRelationTarget!;
           final targetId = _findPokemonIdByName(targetName);
           if (targetId != null) {
             if (targetId > 0) {
@@ -184,20 +180,19 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
         final nodeName = node.pokemon.name.toLowerCase().replaceAll(' ', '-');
         
         final directChildren = allCustomList.where((custom) {
-          if (custom.customRelationTarget == null) return false;
-          
-          final type = custom.customRelationType;
-          bool isEvoOrMega = type == 'evolution' || type == 'mega';
-          bool isTransformRelated = type == 'related' && (
-            custom.name.toLowerCase().contains('bond') || 
-            custom.name.toLowerCase().contains('ash') || 
-            custom.name.toLowerCase().contains('transform') ||
-            custom.name.toLowerCase().contains('active')
+          final target = custom.effectiveEvolvesFrom ?? (
+            (custom.customRelationType == 'evolution' || custom.customRelationType == 'mega' ||
+             (custom.customRelationType == 'related' && (
+                custom.name.toLowerCase().contains('bond') || 
+                custom.name.toLowerCase().contains('ash') || 
+                custom.name.toLowerCase().contains('transform') ||
+                custom.name.toLowerCase().contains('active')
+              )
+             )) ? custom.customRelationTarget : null
           );
+          if (target == null) return false;
           
-          if (!isEvoOrMega && !isTransformRelated) return false;
-          
-          final targetClean = custom.customRelationTarget!.toLowerCase().replaceAll(' ', '-');
+          final targetClean = target.toLowerCase().replaceAll(' ', '-');
           return targetClean == nodeName || targetClean == node.pokemon.name.toLowerCase();
         }).toList();
         
@@ -218,6 +213,7 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
             );
             
             final triggerName = child.customRelationType == 'mega' ? 'mega-evolve' : 'level-up';
+            final method = child.effectiveEvolvesFromMethod ?? child.customRelationMethod ?? (child.customRelationType == 'mega' ? 'Mega Evolve' : 'Evolves');
             final childNode = EvolutionNode(
               pokemon: PokemonListItem(
                 name: child.name,
@@ -227,7 +223,7 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
               evolutionDetails: [
                 {
                   'trigger': {'name': triggerName},
-                  'custom_method': child.customRelationMethod ?? (child.customRelationType == 'mega' ? 'Mega Evolve' : 'Evolves'),
+                  'custom_method': method,
                 }
               ],
             );
@@ -1394,37 +1390,38 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
   }
 
   Widget _buildRelationCard(Pokemon pokemon, Color typeColor) {
-    if (!pokemon.isCustom || pokemon.customRelationType == null || pokemon.customRelationTarget == null) {
+    if (!pokemon.isCustom) return const SizedBox.shrink();
+
+    final String? variantOf = pokemon.effectiveVariantOf;
+    final String? evolvesFrom = pokemon.effectiveEvolvesFrom;
+
+    if (variantOf == null && evolvesFrom == null && (pokemon.customRelationType == null || pokemon.customRelationType == 'new')) {
       return const SizedBox.shrink();
     }
 
-    final type = pokemon.customRelationType!;
-    final target = pokemon.customRelationTarget!;
-    if (type == 'new') return const SizedBox.shrink();
-
-    String relationLabel = '';
-    IconData relationIcon = Icons.link_rounded;
-    switch (type) {
-      case 'variant':
-        relationLabel = 'Regional Variant of';
-        relationIcon = Icons.public_rounded;
-        break;
-      case 'evolution':
-        relationLabel = 'Evolution of';
-        relationIcon = Icons.trending_up_rounded;
-        break;
-      case 'mega':
-        relationLabel = 'Mega Evolution of';
-        relationIcon = Icons.bolt_rounded;
-        break;
-      case 'related':
-        relationLabel = 'Related Form of';
-        relationIcon = Icons.share_rounded;
-        break;
+    final items = <Map<String, dynamic>>[];
+    if (variantOf != null) {
+      items.add({
+        'label': 'Regional Variant of',
+        'target': variantOf,
+        'icon': Icons.public_rounded,
+      });
     }
-
-    final targetId = _findPokemonIdByName(target);
-    final isClickable = targetId != null;
+    if (evolvesFrom != null) {
+      final method = pokemon.effectiveEvolvesFromMethod;
+      items.add({
+        'label': method != null && method.isNotEmpty ? 'Evolves from ($method)' : 'Evolves from',
+        'target': evolvesFrom,
+        'icon': Icons.trending_up_rounded,
+      });
+    }
+    if (items.isEmpty && pokemon.customRelationTarget != null && pokemon.customRelationType != 'new') {
+      items.add({
+        'label': '${pokemon.customRelationType} of',
+        'target': pokemon.customRelationTarget!,
+        'icon': Icons.link_rounded,
+      });
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1438,62 +1435,74 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
           ),
         ),
         const SizedBox(height: 8),
-        GestureDetector(
-          onTap: isClickable
-              ? () {
-                  context.read<PokemonProvider>().selectPokemon(targetId, target);
-                }
-              : null,
-          child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: const Color(0xFF1E1E2E),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: isClickable ? typeColor.withValues(alpha: 0.5) : Colors.grey[800]!,
-                width: 1,
-              ),
-            ),
-            child: Row(
-              children: [
-                Icon(relationIcon, color: typeColor, size: 28),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+        for (final item in items) ...[
+          Builder(builder: (context) {
+            final target = item['target'] as String;
+            final label = item['label'] as String;
+            final icon = item['icon'] as IconData;
+            final targetId = _findPokemonIdByName(target);
+            final isClickable = targetId != null;
+
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8.0),
+              child: GestureDetector(
+                onTap: isClickable
+                    ? () {
+                        context.read<PokemonProvider>().selectPokemon(targetId, target);
+                      }
+                    : null,
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1E1E2E),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: isClickable ? typeColor.withValues(alpha: 0.5) : Colors.grey[800]!,
+                      width: 1,
+                    ),
+                  ),
+                  child: Row(
                     children: [
-                      Text(
-                        relationLabel,
-                        style: TextStyle(
-                          color: Colors.grey[500],
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
+                      Icon(icon, color: typeColor, size: 28),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              label,
+                              style: TextStyle(
+                                color: Colors.grey[500],
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              target,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        target,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
+                      if (isClickable)
+                        Icon(
+                          Icons.arrow_forward_ios_rounded,
+                          color: typeColor,
+                          size: 16,
                         ),
-                      ),
                     ],
                   ),
                 ),
-                if (isClickable)
-                  Icon(
-                    Icons.arrow_forward_ios_rounded,
-                    color: typeColor,
-                    size: 16,
-                  ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 24),
+              ),
+            );
+          }),
+        ],
       ],
     );
   }
@@ -1512,8 +1521,8 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
     }
 
     // 2. Find target parent name
-    String? parentName;
-    if (pokemon.isCustom && pokemon.customRelationTarget != null) {
+    String? parentName = pokemon.effectiveVariantOf;
+    if (parentName == null && pokemon.isCustom && pokemon.customRelationTarget != null) {
       if (pokemon.customRelationType == 'related' || pokemon.customRelationType == 'variant') {
         parentName = pokemon.customRelationTarget;
       }
@@ -1537,9 +1546,11 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
       }
       
       for (final fm in allCustom) {
-        if (fm.customRelationTarget != null &&
-            (fm.customRelationType == 'related' || fm.customRelationType == 'variant')) {
-          final targetClean = fm.customRelationTarget!.toLowerCase().trim().replaceAll(' ', '-');
+        final fmVariant = fm.effectiveVariantOf ?? (
+          (fm.customRelationType == 'related' || fm.customRelationType == 'variant') ? fm.customRelationTarget : null
+        );
+        if (fmVariant != null) {
+          final targetClean = fmVariant.toLowerCase().trim().replaceAll(' ', '-');
           if (targetClean == parentClean) {
             final exists = list.any((v) => v.id == fm.id);
             if (!exists) {
@@ -1553,9 +1564,11 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
       }
     } else {
       for (final fm in allCustom) {
-        if (fm.customRelationTarget != null &&
-            (fm.customRelationType == 'related' || fm.customRelationType == 'variant')) {
-          final targetClean = fm.customRelationTarget!.toLowerCase().trim().replaceAll(' ', '-');
+        final fmVariant = fm.effectiveVariantOf ?? (
+          (fm.customRelationType == 'related' || fm.customRelationType == 'variant') ? fm.customRelationTarget : null
+        );
+        if (fmVariant != null) {
+          final targetClean = fmVariant.toLowerCase().trim().replaceAll(' ', '-');
           if (targetClean == activeNameClean || targetClean == pokemon.name.toLowerCase()) {
             final exists = list.any((v) => v.id == fm.id);
             if (!exists) {
