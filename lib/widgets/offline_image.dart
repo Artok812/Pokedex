@@ -1,9 +1,7 @@
 import 'dart:io';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../services/update_service.dart';
-import '../services/poke_api_service.dart';
 import '../services/fakemon_storage_service.dart';
 
 class OfflineImage extends StatelessWidget {
@@ -27,34 +25,16 @@ class OfflineImage extends StatelessWidget {
     if (pokemonId < 0) {
       final customMon = FakemonStorageService.getFakemon(pokemonId);
       if (customMon != null && customMon.artworkUrl.isNotEmpty) {
-        if (kIsWeb) {
-          return Image.network(
-            customMon.artworkUrl,
-            width: width,
-            height: height,
-            fit: fit,
-            errorBuilder: _buildFallback,
-          );
-        } else if (customMon.artworkUrl.startsWith('http://') || customMon.artworkUrl.startsWith('https://')) {
+        if (customMon.artworkUrl.startsWith('http://') || customMon.artworkUrl.startsWith('https://')) {
           return CachedNetworkImage(
             imageUrl: customMon.artworkUrl,
             width: width,
             height: height,
             fit: fit,
-            memCacheWidth: null,
-            memCacheHeight: null,
-            placeholder: (context, url) => SizedBox(
-              width: width,
-              height: height,
-              child: const Center(
-                child: SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
-            ),
-            errorWidget: (context, url, error) => _buildFallback(context, error, null),
+            memCacheWidth: useArtwork ? null : 150,
+            memCacheHeight: useArtwork ? null : 150,
+            placeholder: (context, url) => _buildPlaceholder(),
+            errorWidget: (context, url, error) => _buildErrorExclamation(),
           );
         } else {
           final file = File(customMon.artworkUrl);
@@ -64,18 +44,17 @@ class OfflineImage extends StatelessWidget {
               width: width,
               height: height,
               fit: fit,
-              cacheWidth: null,
-              cacheHeight: null,
-              errorBuilder: _buildFallback,
+              cacheWidth: useArtwork ? null : 150,
+              cacheHeight: useArtwork ? null : 150,
+              errorBuilder: (context, error, stackTrace) => _buildErrorExclamation(),
             );
           }
         }
       }
-      return _buildFallback(context, 'No custom image available', null);
+      return _buildErrorExclamation();
     }
 
-    final speciesId = PokeApiService.getSpeciesIdForVariety(pokemonId);
-
+    // 1. Try local downloaded file for EXACT pokemonId
     final localFile = UpdateService.getLocalImageSync(pokemonId);
     if (localFile != null) {
       return Image.file(
@@ -83,111 +62,79 @@ class OfflineImage extends StatelessWidget {
         width: width,
         height: height,
         fit: fit,
-        cacheWidth: (!kIsWeb && !useArtwork) ? 150 : null,
-        cacheHeight: (!kIsWeb && !useArtwork) ? 150 : null,
-        errorBuilder: (context, error, stackTrace) => _buildNativeFallback(context, speciesId),
+        cacheWidth: useArtwork ? null : 150,
+        cacheHeight: useArtwork ? null : 150,
+        errorBuilder: (context, error, stackTrace) => _buildNetworkOrAsset(context, pokemonId),
       );
     }
-    return _buildNativeFallback(context, speciesId);
+
+    // 2. Try network or bundled asset for EXACT pokemonId
+    return _buildNetworkOrAsset(context, pokemonId);
   }
 
-  Widget _buildNativeFallback(BuildContext context, int speciesId) {
-    if (speciesId != pokemonId) {
-      final localFile = UpdateService.getLocalImageSync(speciesId);
-      if (localFile != null) {
-        return Image.file(
-          localFile,
-          width: width,
-          height: height,
-          fit: fit,
-          cacheWidth: (!kIsWeb && !useArtwork) ? 150 : null,
-          cacheHeight: (!kIsWeb && !useArtwork) ? 150 : null,
-          errorBuilder: (context, error, stackTrace) => _buildNetworkFallback(context, speciesId),
-        );
-      }
-    }
-    return _buildNetworkFallback(context, speciesId);
-  }
-
-  Widget _buildNetworkFallback(BuildContext context, int speciesId) {
-    final imgUrl = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/$pokemonId.png';
-    final fallbackUrl = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/$speciesId.png';
+  Widget _buildNetworkOrAsset(BuildContext context, int id) {
+    final imgUrl = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/$id.png';
 
     return CachedNetworkImage(
       imageUrl: imgUrl,
       width: width,
       height: height,
       fit: fit,
-      memCacheWidth: (!kIsWeb && !useArtwork) ? 150 : null,
-      memCacheHeight: (!kIsWeb && !useArtwork) ? 150 : null,
-      placeholder: (context, url) => SizedBox(
-        width: width,
-        height: height,
-        child: const Center(
-          child: SizedBox(
-            width: 24,
-            height: 24,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
-        ),
-      ),
+      memCacheWidth: useArtwork ? null : 150,
+      memCacheHeight: useArtwork ? null : 150,
+      placeholder: (context, url) => _buildPlaceholder(),
       errorWidget: (context, url, error) {
-        if (speciesId != pokemonId) {
-          return CachedNetworkImage(
-            imageUrl: fallbackUrl,
-            width: width,
-            height: height,
-            fit: fit,
-            memCacheWidth: (!kIsWeb && !useArtwork) ? 150 : null,
-            memCacheHeight: (!kIsWeb && !useArtwork) ? 150 : null,
-            placeholder: (context, url) => SizedBox(
-              width: width,
-              height: height,
-              child: const Center(
-                child: SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
-            ),
-            errorWidget: (context, url, error) => Image.asset(
-              'assets/images/pokemon/$pokemonId.png',
-              width: width,
-              height: height,
-              fit: fit,
-              cacheWidth: (!kIsWeb && !useArtwork) ? 150 : null,
-              cacheHeight: (!kIsWeb && !useArtwork) ? 150 : null,
-              errorBuilder: (context, error, stackTrace) => Image.asset(
-                'assets/images/pokemon/$speciesId.png',
-                width: width,
-                height: height,
-                fit: fit,
-                cacheWidth: (!kIsWeb && !useArtwork) ? 150 : null,
-                cacheHeight: (!kIsWeb && !useArtwork) ? 150 : null,
-                errorBuilder: _buildFallback,
-              ),
-            ),
-          );
-        }
+        // Try local asset for exact id
         return Image.asset(
-          'assets/images/pokemon/$pokemonId.png',
+          'assets/images/pokemon/$id.png',
           width: width,
           height: height,
           fit: fit,
-          cacheWidth: (!kIsWeb && !useArtwork) ? 150 : null,
-          cacheHeight: (!kIsWeb && !useArtwork) ? 150 : null,
-          errorBuilder: _buildFallback,
+          cacheWidth: useArtwork ? null : 150,
+          cacheHeight: useArtwork ? null : 150,
+          errorBuilder: (context, error, stackTrace) {
+            // NEVER EVER show the wrong image! Show a giant red ! icon so issues are immediately spottable.
+            return _buildErrorExclamation();
+          },
         );
       },
     );
   }
 
-  Widget _buildFallback(BuildContext context, Object error, StackTrace? stackTrace) {
-    return Icon(
-      Icons.catching_pokemon,
-      size: (width ?? 60) * 0.7,
-      color: Colors.grey[700],
+  Widget _buildPlaceholder() {
+    return SizedBox(
+      width: width,
+      height: height,
+      child: const Center(
+        child: SizedBox(
+          width: 24,
+          height: 24,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildErrorExclamation() {
+    final side = (width != null && height != null)
+        ? (width! < height! ? width! : height!)
+        : (width ?? height ?? 60.0);
+    final iconSize = (side * 0.75).clamp(18.0, 120.0);
+
+    return Container(
+      width: width,
+      height: height,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: Colors.red.withValues(alpha: 0.2),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.redAccent.withValues(alpha: 0.5), width: 1.5),
+      ),
+      child: Icon(
+        Icons.priority_high_rounded,
+        size: iconSize,
+        color: Colors.redAccent,
+      ),
     );
   }
 }

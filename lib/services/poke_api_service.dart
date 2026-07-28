@@ -58,7 +58,7 @@ class PokeApiService {
   static final Map<String, int> _nameToIdMap = {};
 
   static bool _isDbLoaded = false;
-  static bool _isLoadingDb = false;
+  static Completer<void>? _dbLoadCompleter;
   static final Map<int, int> _varietyToSpeciesIdMap = {};
   static int _baseIdBoundary = 10000;
   
@@ -189,22 +189,16 @@ class PokeApiService {
 
   static Future<void> _ensureDbLoaded() async {
     if (_isDbLoaded) return;
-    if (_isLoadingDb) {
-      // Another call is already loading, wait for it
-      while (_isLoadingDb) {
-        await Future.delayed(const Duration(milliseconds: 50));
-      }
-      return;
+    if (_dbLoadCompleter != null) {
+      return _dbLoadCompleter!.future;
     }
-    _isLoadingDb = true;
+    _dbLoadCompleter = Completer<void>();
 
     try {
-      if (!kIsWeb) {
-        final docsDir = await getApplicationDocumentsDirectory();
-        final metadataFile = File(p.join(docsDir.path, 'pokedex_metadata.hive'));
-        if (!await metadataFile.exists()) {
-          await _copyPrecompiledDatabase(docsDir.path);
-        }
+      final docsDir = await getApplicationDocumentsDirectory();
+      final metadataFile = File(p.join(docsDir.path, 'pokedex_metadata.hive'));
+      if (!await metadataFile.exists()) {
+        await _copyPrecompiledDatabase(docsDir.path);
       }
 
       final metadataBox = await _getMetadataBox();
@@ -261,11 +255,13 @@ class PokeApiService {
         }
       }
       _isDbLoaded = true;
+      _dbLoadCompleter?.complete();
     } catch (e, stack) {
       debugPrint('Error in _ensureDbLoaded: $e');
       debugPrint(stack.toString());
+      _dbLoadCompleter?.completeError(e, stack);
     } finally {
-      _isLoadingDb = false;
+      _dbLoadCompleter = null;
     }
   }
 
@@ -397,7 +393,7 @@ class PokeApiService {
     }
 
     // 2. Try to load from local file
-    if (jsonString == null && !kIsWeb) {
+    if (jsonString == null) {
       try {
         final docsDir = await getApplicationDocumentsDirectory();
         final dataFile = File(p.join(docsDir.path, 'pokedex.json'));
@@ -830,5 +826,25 @@ class PokeApiService {
     final data = _itemsBox!.get(name.toLowerCase().trim().replaceAll(' ', '-'));
     if (data == null) return null;
     return _recursivelyCastMap(data as Map);
+  }
+
+  static Future<bool> doesPokemonNaturallyLearnMove(dynamic idOrName, String moveName) async {
+    try {
+      final pk = await _instance.fetchPokemon(idOrName);
+      final moveKey = moveName.toLowerCase().trim().replaceAll(' ', '-');
+      return pk.moves.any((m) => m.toLowerCase().trim().replaceAll(' ', '-') == moveKey);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> doesPokemonNaturallyHaveAbility(dynamic idOrName, String abilityName) async {
+    try {
+      final pk = await _instance.fetchPokemon(idOrName);
+      final abilityKey = abilityName.toLowerCase().trim().replaceAll(' ', '-');
+      return pk.abilities.any((a) => a.toLowerCase().trim().replaceAll(' ', '-') == abilityKey);
+    } catch (_) {
+      return false;
+    }
   }
 }

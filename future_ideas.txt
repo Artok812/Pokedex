@@ -7,4 +7,13 @@
   - Pinch to Zoom / Scale: Support zooming in/out to easily view wide, multi-branched evolution lines (regional forms, custom pre-evolutions, megas).
   - Floating Reset Button: Add a floating action button (e.g., `Icons.center_focus_strong_rounded`) to instantly re-center the canvas on the active Pokémon.
 - **Benefits**: Eliminates scrolling boundaries and layout overflows, providing a smooth visual experience for large custom evolution trees.
-- **User Interaction**: User shouldnt be able to modify the evolution structure, just drag individual nodes around or zoom in/zoom out. 
+- **User Interaction**: User shouldnt be able to modify the evolution structure, just drag individual nodes around or zoom in/zoom out.
+
+## 2. Interactive Main Series Region Maps (InteractiveViewer / Canvas Hotspots)
+- **Concept**: Add interactive region maps for main series games (Kanto, Johto, Hoenn, Sinnoh, Unova, Kalos, Alola, Galar, Paldea, etc.) in `lib/screens/location_screen.dart` and `lib/screens/pokemon_detail_screen.dart`.
+- **Features**:
+  - Panning & Pinch-to-Zoom: Smooth 360-degree panning and scaling of region map graphics using `InteractiveViewer`.
+  - Interactive Location Pins: Tap on routes, cities, caves, or landmarks to view wild encounter rates, methods, and available Pokémon.
+  - Habitat Highlights: Show spawn location markers on the map when viewing a specific Pokémon in details.
+- **Scope**: Main series Pokémon games only.
+ 

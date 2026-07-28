@@ -521,51 +521,47 @@ class PokemonProvider with ChangeNotifier {
   }
 
   void _sortList(List<PokemonListItem> list, PokemonSortOption sortOption, SortOrder sortOrder) {
-    list.sort((a, b) {
-      int comparison = 0;
-      switch (sortOption) {
-        case PokemonSortOption.pokedexNumber:
-          final aSpId = PokeApiService.getSpeciesIdForVariety(a.id);
-          final bSpId = PokeApiService.getSpeciesIdForVariety(b.id);
-          comparison = aSpId.compareTo(bSpId);
-          break;
-        case PokemonSortOption.name:
-          comparison = a.displayName.compareTo(b.displayName);
-          break;
-        case PokemonSortOption.totalStats:
-          comparison = _getPokemonStatValue(a, 'total').compareTo(_getPokemonStatValue(b, 'total'));
-          break;
-        case PokemonSortOption.hp:
-          comparison = _getPokemonStatValue(a, 'hp').compareTo(_getPokemonStatValue(b, 'hp'));
-          break;
-        case PokemonSortOption.attack:
-          comparison = _getPokemonStatValue(a, 'attack').compareTo(_getPokemonStatValue(b, 'attack'));
-          break;
-        case PokemonSortOption.defense:
-          comparison = _getPokemonStatValue(a, 'defense').compareTo(_getPokemonStatValue(b, 'defense'));
-          break;
-        case PokemonSortOption.specialAttack:
-          comparison = _getPokemonStatValue(a, 'special-attack').compareTo(_getPokemonStatValue(b, 'special-attack'));
-          break;
-        case PokemonSortOption.specialDefense:
-          comparison = _getPokemonStatValue(a, 'special-defense').compareTo(_getPokemonStatValue(b, 'special-defense'));
-          break;
-        case PokemonSortOption.speed:
-          comparison = _getPokemonStatValue(a, 'speed').compareTo(_getPokemonStatValue(b, 'speed'));
-          break;
-      }
-      
-      // Fallback to id to maintain stable sort
-      if (comparison == 0) {
-        comparison = a.id.compareTo(b.id);
-      }
-      
-      return sortOrder == SortOrder.ascending ? comparison : -comparison;
-    });
-  }
+    if (list.isEmpty) return;
 
-  int _getPokemonStatValue(PokemonListItem item, String statKey) {
-    return PokeApiService.getPokemonStatSync(item.id, statKey);
+    if (sortOption == PokemonSortOption.pokedexNumber) {
+      final speciesCache = <int, int>{};
+      for (final item in list) {
+        speciesCache[item.id] = PokeApiService.getSpeciesIdForVariety(item.id);
+      }
+      list.sort((a, b) {
+        int comparison = speciesCache[a.id]!.compareTo(speciesCache[b.id]!);
+        if (comparison == 0) comparison = a.id.compareTo(b.id);
+        return sortOrder == SortOrder.ascending ? comparison : -comparison;
+      });
+    } else if (sortOption == PokemonSortOption.name) {
+      list.sort((a, b) {
+        int comparison = a.displayName.compareTo(b.displayName);
+        if (comparison == 0) comparison = a.id.compareTo(b.id);
+        return sortOrder == SortOrder.ascending ? comparison : -comparison;
+      });
+    } else {
+      final statKey = switch (sortOption) {
+        PokemonSortOption.totalStats => 'total',
+        PokemonSortOption.hp => 'hp',
+        PokemonSortOption.attack => 'attack',
+        PokemonSortOption.defense => 'defense',
+        PokemonSortOption.specialAttack => 'special-attack',
+        PokemonSortOption.specialDefense => 'special-defense',
+        PokemonSortOption.speed => 'speed',
+        _ => 'total',
+      };
+
+      final statCache = <int, int>{};
+      for (final item in list) {
+        statCache[item.id] = PokeApiService.getPokemonStatSync(item.id, statKey);
+      }
+
+      list.sort((a, b) {
+        int comparison = statCache[a.id]!.compareTo(statCache[b.id]!);
+        if (comparison == 0) comparison = a.id.compareTo(b.id);
+        return sortOrder == SortOrder.ascending ? comparison : -comparison;
+      });
+    }
   }
 }
 

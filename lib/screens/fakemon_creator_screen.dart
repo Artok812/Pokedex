@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
@@ -230,15 +229,9 @@ class _FakemonCreatorScreenState extends State<FakemonCreatorScreen> {
         final List<String> paths = [];
         final appDir = await getApplicationDocumentsDirectory();
         for (final image in images) {
-          String finalPath;
-          if (kIsWeb) {
-            finalPath = image.path;
-          } else {
-            final fileName = 'fakemon_artwork_${DateTime.now().millisecondsSinceEpoch}_${paths.length}.png';
-            final savedFile = await File(image.path).copy('${appDir.path}/$fileName');
-            finalPath = savedFile.path;
-          }
-          paths.add(finalPath);
+          final fileName = 'fakemon_artwork_${DateTime.now().millisecondsSinceEpoch}_${paths.length}.png';
+          final savedFile = await File(image.path).copy('${appDir.path}/$fileName');
+          paths.add(savedFile.path);
         }
 
         setState(() {
@@ -1139,17 +1132,11 @@ class _FakemonCreatorScreenState extends State<FakemonCreatorScreen> {
               ),
               child: _artworkPath != null
                   ? ClipOval(
-                      child: kIsWeb
-                          ? Image.network(
-                              _artworkPath!,
-                              fit: BoxFit.contain,
-                              errorBuilder: (context, error, stackTrace) => const Icon(Icons.catching_pokemon, size: 64, color: Colors.grey),
-                            )
-                          : Image.file(
-                              File(_artworkPath!),
-                              fit: BoxFit.contain,
-                              errorBuilder: (context, error, stackTrace) => const Icon(Icons.catching_pokemon, size: 64, color: Colors.grey),
-                            ),
+                      child: Image.file(
+                        File(_artworkPath!),
+                        fit: BoxFit.contain,
+                        errorBuilder: (context, error, stackTrace) => const Icon(Icons.catching_pokemon, size: 64, color: Colors.grey),
+                      ),
                     )
                   : const Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -1217,17 +1204,11 @@ class _FakemonCreatorScreenState extends State<FakemonCreatorScreen> {
                           child: SizedBox(
                             width: double.infinity,
                             height: double.infinity,
-                            child: kIsWeb
-                                ? Image.network(
-                                    imgPath,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) => const Icon(Icons.catching_pokemon, color: Colors.grey),
-                                  )
-                                : Image.file(
-                                    File(imgPath),
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) => const Icon(Icons.catching_pokemon, color: Colors.grey),
-                                  ),
+                            child: Image.file(
+                              File(imgPath),
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => const Icon(Icons.catching_pokemon, color: Colors.grey),
+                            ),
                           ),
                         ),
                         if (isPrimary)

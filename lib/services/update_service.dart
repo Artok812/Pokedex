@@ -80,18 +80,16 @@ class UpdateService with ChangeNotifier {
       File? dataFile;
       Directory? imagesDir;
 
-      if (!kIsWeb) {
-        try {
-          final docsDir = await getApplicationDocumentsDirectory();
-          dataFile = File(p.join(docsDir.path, 'pokedex.json'));
-          imagesDir = Directory(p.join(docsDir.path, 'images', 'pokemon'));
+      try {
+        final docsDir = await getApplicationDocumentsDirectory();
+        dataFile = File(p.join(docsDir.path, 'pokedex.json'));
+        imagesDir = Directory(p.join(docsDir.path, 'images', 'pokemon'));
 
-          if (!await imagesDir.exists()) {
-            await imagesDir.create(recursive: true);
-          }
-        } catch (e) {
-          // Ignore
+        if (!await imagesDir.exists()) {
+          await imagesDir.create(recursive: true);
         }
+      } catch (e) {
+        // Ignore
       }
 
       // Load existing local DB or fallback to bundled DB
@@ -108,7 +106,7 @@ class UpdateService with ChangeNotifier {
         // Ignore
       }
 
-      // Try file system if not in Hive and not web
+      // Try file system if not in Hive
       if (db.isEmpty && dataFile != null) {
         try {
           if (await dataFile.exists()) {
@@ -182,9 +180,10 @@ class UpdateService with ChangeNotifier {
         final urlStr = item['url'] as String;
         final segments = Uri.parse(urlStr).pathSegments;
         final idStr = segments[segments.length - 2];
+        final idInt = int.tryParse(idStr);
 
-        // 1. Download image if missing locally (only on native)
-        if (!kIsWeb && imagesDir != null) {
+        // 1. Download image if missing locally
+        if (imagesDir != null) {
           final imgFile = File(p.join(imagesDir.path, '$idStr.png'));
           if (!await imgFile.exists()) {
             final imgUrl = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/$idStr.png';
@@ -193,10 +192,13 @@ class UpdateService with ChangeNotifier {
               if (imgRes.statusCode == 200) {
                 final resizedBytes = await _resizeImageBytes(imgRes.bodyBytes, 150, 150);
                 await imgFile.writeAsBytes(resizedBytes);
+                if (idInt != null) markImageAvailable(idInt);
               }
             } catch (e) {
               // Ignore image download errors to avoid blocking the whole update
             }
+          } else {
+            if (idInt != null) markImageAvailable(idInt);
           }
         }
 
@@ -332,32 +334,51 @@ class UpdateService with ChangeNotifier {
   }
 
   static String? _localImagesPath;
+  static final Set<int> _availableImageIds = {};
 
   static Future<void> initializeLocalImagesPath() async {
-    if (kIsWeb) return;
     try {
       final docsDir = await getApplicationDocumentsDirectory();
       _localImagesPath = p.join(docsDir.path, 'images', 'pokemon');
+      final dir = Directory(_localImagesPath!);
+      if (await dir.exists()) {
+        final entities = await dir.list().toList();
+        for (final entity in entities) {
+          if (entity is File) {
+            final filename = p.basename(entity.path);
+            if (filename.endsWith('.png')) {
+              final idStr = filename.substring(0, filename.length - 4);
+              final id = int.tryParse(idStr);
+              if (id != null) {
+                _availableImageIds.add(id);
+              }
+            }
+          }
+        }
+      }
     } catch (e) {
       // Ignore
     }
   }
 
+  static void markImageAvailable(int id) {
+    _availableImageIds.add(id);
+  }
+
   static File? getLocalImageSync(int id) {
-    if (kIsWeb || _localImagesPath == null) return null;
-    final imgFile = File(p.join(_localImagesPath!, '$id.png'));
-    if (imgFile.existsSync()) {
-      return imgFile;
-    }
-    return null;
+    if (_localImagesPath == null || !_availableImageIds.contains(id)) return null;
+    return File(p.join(_localImagesPath!, '$id.png'));
   }
 
   /// Helper to get the local image path for a Pokemon ID
   static Future<File?> getLocalImage(int id) async {
-    if (kIsWeb) return null;
+    if (_availableImageIds.contains(id) && _localImagesPath != null) {
+      return File(p.join(_localImagesPath!, '$id.png'));
+    }
     if (_localImagesPath != null) {
       final imgFile = File(p.join(_localImagesPath!, '$id.png'));
       if (await imgFile.exists()) {
+        _availableImageIds.add(id);
         return imgFile;
       }
       return null;
@@ -366,6 +387,7 @@ class UpdateService with ChangeNotifier {
       final docsDir = await getApplicationDocumentsDirectory();
       final imgFile = File(p.join(docsDir.path, 'images', 'pokemon', '$id.png'));
       if (await imgFile.exists()) {
+        _availableImageIds.add(id);
         return imgFile;
       }
     } catch (e) {

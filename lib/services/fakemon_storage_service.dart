@@ -188,4 +188,82 @@ class FakemonStorageService {
     final box = Hive.box<String>(_customAbilitiesBox);
     await box.delete(name.toLowerCase().trim());
   }
+
+  static Future<void> updateCustomMove(String oldName, Map<String, dynamic> newMove) async {
+    final newName = newMove['name'] as String;
+    final oldKey = oldName.toLowerCase().trim();
+    final newKey = newName.toLowerCase().trim();
+
+    if (oldKey != newKey) {
+      await deleteCustomMove(oldName);
+    }
+    await saveCustomMove(newMove);
+
+    if (oldName != newName) {
+      final allFakemon = loadAllFakemon();
+      for (final p in allFakemon) {
+        if (p.moves.contains(oldName)) {
+          final updatedMoves = p.moves.map((m) => m == oldName ? newName : m).toList();
+          final updatedP = Pokemon(
+            id: p.id,
+            speciesId: p.speciesId,
+            name: p.name,
+            types: p.types,
+            stats: p.stats,
+            spriteUrl: p.spriteUrl,
+            artworkUrl: p.artworkUrl,
+            shinyArtworkUrl: p.shinyArtworkUrl,
+            homeArtworkUrl: p.homeArtworkUrl,
+            abilities: p.abilities,
+            moves: updatedMoves,
+            height: p.height,
+            weight: p.weight,
+            isCustom: p.isCustom,
+            customDescription: p.customDescription,
+            genderRate: p.genderRate,
+          );
+          await saveFakemon(updatedP);
+        }
+      }
+    }
+  }
+
+  static Future<void> updateCustomAbility(String oldName, Map<String, dynamic> newAbility) async {
+    final newName = newAbility['name'] as String;
+    final oldKey = oldName.toLowerCase().trim();
+    final newKey = newName.toLowerCase().trim();
+
+    if (oldKey != newKey) {
+      await deleteCustomAbility(oldName);
+    }
+    await saveCustomAbility(newAbility);
+
+    if (oldName != newName) {
+      final allFakemon = loadAllFakemon();
+      for (final p in allFakemon) {
+        if (p.abilities.contains(oldName)) {
+          final updatedAbilities = p.abilities.map((a) => a == oldName ? newName : a).toList();
+          final updatedP = Pokemon(
+            id: p.id,
+            speciesId: p.speciesId,
+            name: p.name,
+            types: p.types,
+            stats: p.stats,
+            spriteUrl: p.spriteUrl,
+            artworkUrl: p.artworkUrl,
+            shinyArtworkUrl: p.shinyArtworkUrl,
+            homeArtworkUrl: p.homeArtworkUrl,
+            abilities: updatedAbilities,
+            moves: p.moves,
+            height: p.height,
+            weight: p.weight,
+            isCustom: p.isCustom,
+            customDescription: p.customDescription,
+            genderRate: p.genderRate,
+          );
+          await saveFakemon(updatedP);
+        }
+      }
+    }
+  }
 }

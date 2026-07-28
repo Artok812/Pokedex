@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:image/image.dart' as img;
@@ -11,7 +12,29 @@ void main() async {
   final client = HttpClient();
   client.connectionTimeout = const Duration(seconds: 15);
 
-  final List<int> ids = List.generate(1025, (i) => i + 1);
+  final dbFile = File('assets/data/pokedex.json');
+  final Set<int> idSet = {};
+
+  if (await dbFile.exists()) {
+    final Map<String, dynamic> db = jsonDecode(await dbFile.readAsString());
+    final results = (db['all_pokemon']?['results'] ?? db['results']) as List? ?? [];
+    for (var item in results) {
+      if (item is Map && item['url'] != null) {
+        final url = item['url'] as String;
+        final segments = url.split('/').where((s) => s.isNotEmpty).toList();
+        if (segments.isNotEmpty) {
+          final id = int.tryParse(segments.last);
+          if (id != null) idSet.add(id);
+        }
+      }
+    }
+  }
+
+  for (int i = 1; i <= 1025; i++) {
+    idSet.add(i);
+  }
+
+  final List<int> ids = idSet.toList()..sort();
   print('Starting low-res official artwork downloader and resizer for ${ids.length} Pokemon...');
 
   // Download and resize in batches of 20 to avoid socket/memory exhaustion

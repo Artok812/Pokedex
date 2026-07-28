@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'dart:math' as math;
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/pokemon.dart';
@@ -766,31 +765,19 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
   }
 
   Widget _buildImageWidget(String path, {BoxFit fit = BoxFit.contain}) {
-    if (kIsWeb || path.startsWith('http://') || path.startsWith('https://')) {
-      if (path.startsWith('http://') || path.startsWith('https://')) {
-        return CachedNetworkImage(
-          imageUrl: path,
-          fit: fit,
-          placeholder: (context, url) => const Center(
-            child: CircularProgressIndicator(color: AppColors.primary),
-          ),
-          errorWidget: (context, url, error) => const Icon(
-            Icons.image_not_supported_rounded,
-            color: Colors.grey,
-            size: 80,
-          ),
-        );
-      } else {
-        return Image.network(
-          path,
-          fit: fit,
-          errorBuilder: (context, error, stackTrace) => const Icon(
-            Icons.image_not_supported_rounded,
-            color: Colors.grey,
-            size: 80,
-          ),
-        );
-      }
+    if (path.startsWith('http://') || path.startsWith('https://')) {
+      return CachedNetworkImage(
+        imageUrl: path,
+        fit: fit,
+        placeholder: (context, url) => const Center(
+          child: CircularProgressIndicator(color: AppColors.primary),
+        ),
+        errorWidget: (context, url, error) => const Icon(
+          Icons.image_not_supported_rounded,
+          color: Colors.grey,
+          size: 80,
+        ),
+      );
     } else {
       final file = File(path);
       if (file.existsSync()) {
