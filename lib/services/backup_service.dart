@@ -62,9 +62,11 @@ class SyncItem {
         final decodedLocal = jsonDecode(localVal!);
         final decodedRemote = jsonDecode(remoteVal!);
         
+        if (decodedLocal is Map) {
+          _normalizeItemForComparison(decodedLocal);
+        }
         if (decodedRemote is Map) {
-          decodedRemote.remove('custom_image_base64');
-          decodedRemote.remove('custom_image_filename');
+          _normalizeItemForComparison(decodedRemote);
         }
         
         return _deepEquals(decodedLocal, decodedRemote) ? SyncState.synced : SyncState.mismatch;
@@ -73,6 +75,36 @@ class SyncItem {
       }
     }
     throw StateError('Invalid sync state: both localVal and remoteVal are null');
+  }
+
+  static void _normalizeItemForComparison(Map map) {
+    map.remove('custom_image_base64');
+    map.remove('custom_image_filename');
+    map.remove('additional_images_backup');
+
+    if (map['sprites'] is Map) {
+      final sprites = map['sprites'] as Map;
+      if (sprites['other'] is Map) {
+        final other = sprites['other'] as Map;
+        if (other['official-artwork'] is Map) {
+          final official = other['official-artwork'] as Map;
+          final frontDefault = official['front_default']?.toString() ?? '';
+          if (frontDefault.isNotEmpty) {
+            official['front_default'] = Uri.parse(frontDefault).pathSegments.where((s) => s.isNotEmpty).last;
+          }
+        }
+      }
+    }
+    if (map['customImages'] is List) {
+      final list = map['customImages'] as List;
+      final normalized = list.map((item) {
+        final str = item.toString();
+        if (str.isEmpty) return str;
+        final segments = Uri.parse(str).pathSegments.where((s) => s.isNotEmpty).toList();
+        return segments.isNotEmpty ? segments.last : str;
+      }).toList();
+      map['customImages'] = normalized;
+    }
   }
 }
 
@@ -140,6 +172,23 @@ class BackupService {
   ];
 
   static const String _metadataBoxName = 'backup_metadata_box';
+
+  /// Cleans up any hidden Android MediaStore trash files (.trashed-*-pokedex_backup.json) created when overwriting files.
+  static Future<void> cleanTrashedBackupFiles(Directory parentDir) async {
+    try {
+      if (await parentDir.exists()) {
+        final entities = parentDir.listSync();
+        for (final entity in entities) {
+          final name = entity.uri.pathSegments.where((s) => s.isNotEmpty).last;
+          if (name.startsWith('.trashed') && name.contains('pokedex_backup')) {
+            try {
+              entity.deleteSync();
+            } catch (_) {}
+          }
+        }
+      }
+    } catch (_) {}
+  }
 
   static Future<void> _ensureInit() async {
     if (!Hive.isBoxOpen(_metadataBoxName)) {
@@ -462,6 +511,7 @@ class BackupService {
       payload['signature'] = signature;
       
       await file.writeAsString(jsonEncode(payload));
+      await cleanTrashedBackupFiles(file.parent);
 
       final metaBox = Hive.box<String>(_metadataBoxName);
       await metaBox.put('last_backup_time', payload['timestamp']);

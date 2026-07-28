@@ -266,6 +266,11 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
         throw 'The selected file path could not be resolved.';
       }
 
+      final filename = pickedFile.name;
+      if (filename.startsWith('.trashed') || pickedFile.path!.contains('.trashed')) {
+        throw 'The selected file is a temporary Android OS system file ($filename). Please select your main "pokedex_backup.json" file instead.';
+      }
+
       final file = File(pickedFile.path!);
       if (!await file.exists()) {
         throw 'The selected file does not exist.';
@@ -2022,8 +2027,14 @@ class _CompareChooseDialogState extends State<CompareChooseDialog> {
     final List<Widget> list = [];
     final diffKeys = <String>[];
     
+    final ignoredKeys = {
+      'custom_image_base64',
+      'custom_image_filename',
+      'additional_images_backup',
+    };
+    
     for (final key in target.keys) {
-      if (handledKeys.contains(key)) continue;
+      if (handledKeys.contains(key) || ignoredKeys.contains(key)) continue;
       final targetVal = target[key];
       final compareVal = compare[key];
       if (!_deepEquals(targetVal, compareVal)) {
@@ -2032,7 +2043,7 @@ class _CompareChooseDialogState extends State<CompareChooseDialog> {
     }
     
     for (final key in compare.keys) {
-      if (handledKeys.contains(key)) continue;
+      if (handledKeys.contains(key) || ignoredKeys.contains(key)) continue;
       if (!target.containsKey(key)) {
         diffKeys.add(key);
       }
@@ -2840,7 +2851,9 @@ class _CompareChooseDialogState extends State<CompareChooseDialog> {
       final compareOfficialArtwork = compareOtherSprites['official-artwork'] as Map<String, dynamic>? ?? {};
       final compareArtworkUrl = compareOfficialArtwork['front_default'] as String? ?? '';
 
-      final bool isImageDiff = artworkUrl != compareArtworkUrl;
+      final String targetFilename = artworkUrl.isEmpty ? '' : Uri.parse(artworkUrl).pathSegments.where((s) => s.isNotEmpty).last;
+      final String compareFilename = compareArtworkUrl.isEmpty ? '' : Uri.parse(compareArtworkUrl).pathSegments.where((s) => s.isNotEmpty).last;
+      final bool isImageDiff = targetFilename != compareFilename;
 
       // Extract types
       final List typesList = target['types'] as List? ?? [];
@@ -3012,7 +3025,8 @@ class _CompareChooseDialogState extends State<CompareChooseDialog> {
       children.addAll(_buildUnhandleJsonDiffs(target, compare, {
         'name', 'types', 'abilities', 'height', 'weight', 
         'customRelationType', 'customRelationTarget', 'customRelationMethod', 
-        'stats', 'customDescription', 'moves', 'sprites'
+        'stats', 'customDescription', 'moves', 'sprites', 'customImages',
+        'custom_image_base64', 'custom_image_filename', 'additional_images_backup'
       }));
       if (children.isEmpty) {
         children.add(const Padding(
