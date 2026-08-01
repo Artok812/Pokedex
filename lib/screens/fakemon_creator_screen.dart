@@ -48,13 +48,15 @@ class _FakemonCreatorScreenState extends State<FakemonCreatorScreen> {
   String? _relationTarget;
   String? _variantOf;
   String? _evolvesFrom;
+  String? _evolvesTo;
   bool _isVariant = false;
-  bool _isEvolution = false;
   final _relationMethodController = TextEditingController();
+  final _relationToMethodController = TextEditingController();
   final _targetTotalController = TextEditingController();
   int? _targetTotal;
   final Map<String, TextEditingController> _statControllers = {};
   List<String> _availableTargets = [];
+  bool _isLoadingTargets = true;
   int _genderRate = -1;
 
   // Stats
@@ -98,6 +100,7 @@ class _FakemonCreatorScreenState extends State<FakemonCreatorScreen> {
     _weightController.dispose();
     _sheetSearchController.dispose();
     _relationMethodController.dispose();
+    _relationToMethodController.dispose();
     _targetTotalController.dispose();
     _statControllers.forEach((_, controller) => controller.dispose());
     super.dispose();
@@ -123,9 +126,10 @@ class _FakemonCreatorScreenState extends State<FakemonCreatorScreen> {
       _relationTarget = p.customRelationTarget;
       _variantOf = p.effectiveVariantOf;
       _evolvesFrom = p.effectiveEvolvesFrom;
-      _isVariant = _variantOf != null && _variantOf!.isNotEmpty;
-      _isEvolution = _evolvesFrom != null && _evolvesFrom!.isNotEmpty;
+      _evolvesTo = p.effectiveEvolvesTo;
+      _isVariant = _variantOf != null && _variantOf!.isNotEmpty && _relationType == 'evolution';
       _relationMethodController.text = p.effectiveEvolvesFromMethod ?? p.customRelationMethod ?? '';
+      _relationToMethodController.text = p.effectiveEvolvesToMethod ?? '';
 
       p.stats.forEach((key, value) {
         if (_stats.containsKey(key)) {
@@ -320,13 +324,16 @@ class _FakemonCreatorScreenState extends State<FakemonCreatorScreen> {
       _uploadedImages.insert(0, _artworkPath!);
     }
 
-    final String? primaryRelationType = _isVariant
-        ? 'variant'
-        : (_isEvolution
-            ? 'evolution'
-            : (_relationType == 'new' ? null : _relationType));
+    final String? primaryRelationType = _relationType == 'new' ? null : _relationType;
 
-    final String? primaryRelationTarget = (_isVariant ? _variantOf : null) ?? (_isEvolution ? _evolvesFrom : null) ?? _relationTarget;
+    String? primaryRelationTarget;
+    if (_relationType == 'variant') {
+      primaryRelationTarget = _variantOf ?? _relationTarget;
+    } else if (_relationType == 'evolution') {
+      primaryRelationTarget = _evolvesFrom ?? _relationTarget;
+    } else if (_relationType == 'mega' || _relationType == 'related') {
+      primaryRelationTarget = _relationTarget;
+    }
 
     final newFakemon = Pokemon(
       id: id,
@@ -345,10 +352,18 @@ class _FakemonCreatorScreenState extends State<FakemonCreatorScreen> {
       isCustom: true,
       customRelationType: primaryRelationType,
       customRelationTarget: primaryRelationTarget,
-      customRelationMethod: _isEvolution && relationMethod.isNotEmpty ? relationMethod : null,
-      customVariantOf: _isVariant ? _variantOf : null,
-      customEvolvesFrom: _isEvolution ? _evolvesFrom : null,
-      customEvolvesFromMethod: _isEvolution && relationMethod.isNotEmpty ? relationMethod : null,
+      customRelationMethod: relationMethod.isNotEmpty ? relationMethod : null,
+      customVariantOf: _relationType == 'variant'
+          ? (_variantOf ?? _relationTarget)
+          : (_isVariant ? _variantOf : null),
+      customEvolvesFrom: _relationType == 'evolution'
+          ? (_evolvesFrom ?? _relationTarget)
+          : null,
+      customEvolvesFromMethod: _relationType == 'evolution' && relationMethod.isNotEmpty ? relationMethod : null,
+      customEvolvesTo: _relationType == 'evolution' ? _evolvesTo : null,
+      customEvolvesToMethod: _relationType == 'evolution' && _relationToMethodController.text.trim().isNotEmpty
+          ? _relationToMethodController.text.trim()
+          : null,
       customDescription: desc.isNotEmpty ? desc : null,
       genderRate: _genderRate,
       customImages: _uploadedImages,
@@ -1463,195 +1478,420 @@ class _FakemonCreatorScreenState extends State<FakemonCreatorScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Relationship & Evolution Links',
+            'Relationship & Forms',
             style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 4),
           const Text(
-            'Link your Pokémon as a Regional Form AND/OR an Evolution stage.',
+            'Specify whether this is a standalone Pokémon, regional variant, evolution stage, mega evolution, or related form.',
             style: TextStyle(color: Colors.grey, fontSize: 11),
           ),
           const SizedBox(height: 16),
 
-          // 1. Regional Form Link
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: const Color(0xFF131322),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: _isVariant ? AppColors.accent.withValues(alpha: 0.5) : Colors.grey[850]!,
+          // Relation Type Selector Dropdown
+          DropdownButtonFormField<String>(
+            initialValue: _relationType,
+            dropdownColor: const Color(0xFF1E1E2E),
+            decoration: InputDecoration(
+              labelText: 'Relationship Type',
+              labelStyle: const TextStyle(color: Colors.grey, fontSize: 12),
+              filled: true,
+              fillColor: const Color(0xFF131322),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+            ),
+            items: const [
+              DropdownMenuItem(value: 'new', child: Text('Completely New Pokémon', style: TextStyle(color: Colors.white))),
+              DropdownMenuItem(value: 'variant', child: Text('Regional Form / Variant', style: TextStyle(color: Colors.white))),
+              DropdownMenuItem(value: 'evolution', child: Text('Evolution Stage (Evolves From...)', style: TextStyle(color: Colors.white))),
+              DropdownMenuItem(value: 'mega', child: Text('Mega Evolution', style: TextStyle(color: Colors.white))),
+              DropdownMenuItem(value: 'related', child: Text('Related Form', style: TextStyle(color: Colors.white))),
+            ],
+            onChanged: (val) {
+              if (val != null) {
+                setState(() {
+                  _relationType = val;
+                  if (val == 'new') {
+                    _relationTarget = null;
+                    _variantOf = null;
+                    _evolvesFrom = null;
+                    _isVariant = false;
+                  }
+                });
+              }
+            },
+          ),
+          const SizedBox(height: 16),
+
+          // 1. Completely New
+          if (_relationType == 'new') ...[
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFF131322),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Text(
+                'This is a standalone original Pokémon with no base species or evolution requirements.',
+                style: TextStyle(color: Colors.white70, fontSize: 12),
               ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+          ],
+
+          // 2. Regional Variant
+          if (_relationType == 'variant') ...[
+            const Text(
+              'Base Pokémon species (e.g. Gyarados for Alolan Gyarados):',
+              style: TextStyle(color: Colors.grey, fontSize: 11),
+            ),
+            const SizedBox(height: 6),
+            GestureDetector(
+              onTap: _isLoadingTargets ? null : () => _showRelationTargetSelector(
+                typeColor,
+                onSelected: (target) {
+                  setState(() {
+                    _relationTarget = target;
+                    _variantOf = target;
+                  });
+                },
+              ),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF131322),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.grey[800]!),
+                ),
+                child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        Icon(Icons.public_rounded, color: _isVariant ? AppColors.accent : Colors.grey, size: 18),
-                        const SizedBox(width: 8),
-                        const Text(
-                          'Regional Form / Variant',
-                          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
-                        ),
-                      ],
+                    Text(
+                      _isLoadingTargets ? 'Loading Pokémon list...' : ((_variantOf ?? _relationTarget) ?? 'Select Base Species...'),
+                      style: TextStyle(
+                        color: (_variantOf ?? _relationTarget) != null ? Colors.white : Colors.grey,
+                        fontSize: 14,
+                        fontWeight: (_variantOf ?? _relationTarget) != null ? FontWeight.bold : FontWeight.normal,
+                      ),
                     ),
-                    Switch(
-                      value: _isVariant,
-                      activeThumbColor: AppColors.accent,
-                      onChanged: (val) {
-                        setState(() {
-                          _isVariant = val;
-                          if (!val) _variantOf = null;
-                        });
-                      },
-                    ),
+                    _isLoadingTargets
+                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.arrow_drop_down, color: Colors.grey),
                   ],
                 ),
-                if (_isVariant) ...[
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Base Pokémon species (e.g. Gyarados for Regional Gyarados):',
-                    style: TextStyle(color: Colors.grey, fontSize: 11),
-                  ),
-                  const SizedBox(height: 6),
-                  GestureDetector(
-                    onTap: () => _showRelationTargetSelector(
-                      typeColor,
-                      onSelected: (target) {
-                        setState(() {
-                          _variantOf = target;
-                        });
-                      },
-                    ),
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      decoration: BoxDecoration(
-                        color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: Colors.grey[800]!),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            _variantOf ?? 'Select Base Species...',
-                            style: TextStyle(
-                              color: _variantOf != null ? Colors.white : Colors.grey,
-                              fontSize: 14,
-                              fontWeight: _variantOf != null ? FontWeight.bold : FontWeight.normal,
-                            ),
-                          ),
-                          const Icon(Icons.arrow_drop_down, color: Colors.grey),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 12),
-
-          // 2. Evolution Link
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: const Color(0xFF131322),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: _isEvolution ? AppColors.accent.withValues(alpha: 0.5) : Colors.grey[850]!,
               ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+          ],
+
+          // 3. Evolution Stage (Previous evolution, Next evolution, and optional Regional Variant)
+          if (_relationType == 'evolution') ...[
+            // 3a. Evolves FROM
+            const Text(
+              'Parent / Previous Evolution (e.g. Alolan Magikarp or Baby Lapras):',
+              style: TextStyle(color: Colors.grey, fontSize: 11),
+            ),
+            const SizedBox(height: 6),
+            GestureDetector(
+              onTap: _isLoadingTargets ? null : () => _showRelationTargetSelector(
+                typeColor,
+                onSelected: (target) {
+                  setState(() {
+                    _relationTarget = target;
+                    _evolvesFrom = target;
+                  });
+                },
+              ),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF131322),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.grey[800]!),
+                ),
+                child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        Icon(Icons.trending_up_rounded, color: _isEvolution ? AppColors.accent : Colors.grey, size: 18),
-                        const SizedBox(width: 8),
-                        const Text(
-                          'Evolves From Another Pokémon',
-                          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
-                        ),
-                      ],
+                    Text(
+                      _isLoadingTargets ? 'Loading Pokémon list...' : ((_evolvesFrom ?? _relationTarget) ?? 'Select Parent / Previous Evolution...'),
+                      style: TextStyle(
+                        color: (_evolvesFrom ?? _relationTarget) != null ? Colors.white : Colors.grey,
+                        fontSize: 14,
+                        fontWeight: (_evolvesFrom ?? _relationTarget) != null ? FontWeight.bold : FontWeight.normal,
+                      ),
                     ),
-                    Switch(
-                      value: _isEvolution,
-                      activeThumbColor: AppColors.accent,
-                      onChanged: (val) {
-                        setState(() {
-                          _isEvolution = val;
-                          if (!val) _evolvesFrom = null;
-                        });
-                      },
-                    ),
+                    _isLoadingTargets
+                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.arrow_drop_down, color: Colors.grey),
                   ],
                 ),
-                if (_isEvolution) ...[
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Parent Pokémon (e.g. Regional Magikarp):',
-                    style: TextStyle(color: Colors.grey, fontSize: 11),
-                  ),
-                  const SizedBox(height: 6),
-                  GestureDetector(
-                    onTap: () => _showRelationTargetSelector(
-                      typeColor,
-                      onSelected: (target) {
-                        setState(() {
-                          _evolvesFrom = target;
-                        });
-                      },
-                    ),
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      decoration: BoxDecoration(
-                        color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: Colors.grey[800]!),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextFormField(
+              controller: _relationMethodController,
+              style: const TextStyle(color: Colors.white, fontSize: 13),
+              decoration: InputDecoration(
+                labelText: 'Trigger to Evolve FROM Parent (e.g. Level 20, High Friendship)',
+                labelStyle: const TextStyle(color: Colors.grey, fontSize: 12),
+                filled: true,
+                fillColor: const Color(0xFF131322),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // 3b. Evolves INTO (Next Evolution / Baby evolution link)
+            const Text(
+              'Next Evolution / Evolves INTO (e.g. Lapras):',
+              style: TextStyle(color: Colors.grey, fontSize: 11),
+            ),
+            const SizedBox(height: 6),
+            GestureDetector(
+              onTap: _isLoadingTargets ? null : () => _showRelationTargetSelector(
+                typeColor,
+                onSelected: (target) {
+                  setState(() {
+                    _evolvesTo = target;
+                  });
+                },
+              ),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF131322),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.grey[800]!),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      _isLoadingTargets ? 'Loading Pokémon list...' : (_evolvesTo ?? 'Select Next Evolution / Evolves INTO...'),
+                      style: TextStyle(
+                        color: _evolvesTo != null ? Colors.white : Colors.grey,
+                        fontSize: 14,
+                        fontWeight: _evolvesTo != null ? FontWeight.bold : FontWeight.normal,
                       ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    ),
+                    _isLoadingTargets
+                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.arrow_drop_down, color: Colors.grey),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextFormField(
+              controller: _relationToMethodController,
+              style: const TextStyle(color: Colors.white, fontSize: 13),
+              decoration: InputDecoration(
+                labelText: 'Trigger to Evolve INTO Next Stage (e.g. Level 30, Water Stone)',
+                labelStyle: const TextStyle(color: Colors.grey, fontSize: 12),
+                filled: true,
+                fillColor: const Color(0xFF131322),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Optional Regional Form toggle for Evolution Stage
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFF131322),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: _isVariant ? AppColors.accent.withValues(alpha: 0.5) : Colors.grey[850]!,
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
                         children: [
-                          Text(
-                            _evolvesFrom ?? 'Select Parent Pokémon...',
-                            style: TextStyle(
-                              color: _evolvesFrom != null ? Colors.white : Colors.grey,
-                              fontSize: 14,
-                              fontWeight: _evolvesFrom != null ? FontWeight.bold : FontWeight.normal,
-                            ),
+                          Icon(Icons.public_rounded, color: _isVariant ? AppColors.accent : Colors.grey, size: 18),
+                          const SizedBox(width: 8),
+                          const Text(
+                            'Also a Regional Form of a Base Species?',
+                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
                           ),
-                          const Icon(Icons.arrow_drop_down, color: Colors.grey),
                         ],
                       ),
-                    ),
+                      Switch(
+                        value: _isVariant,
+                        activeThumbColor: AppColors.accent,
+                        onChanged: (val) {
+                          setState(() {
+                            _isVariant = val;
+                            if (!val) _variantOf = null;
+                          });
+                        },
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _relationMethodController,
-                    style: const TextStyle(color: Colors.white, fontSize: 13),
-                    decoration: InputDecoration(
-                      labelText: 'Evolution Method / Trigger (e.g. Level 20, Water Stone)',
-                      labelStyle: const TextStyle(color: Colors.grey, fontSize: 12),
-                      filled: true,
-                      fillColor: AppColors.surface,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+                  if (_isVariant) ...[
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Base Pokémon Species (e.g. Gyarados for Alolan Gyarados):',
+                      style: TextStyle(color: Colors.grey, fontSize: 11),
                     ),
-                  ),
+                    const SizedBox(height: 6),
+                    GestureDetector(
+                      onTap: _isLoadingTargets ? null : () => _showRelationTargetSelector(
+                        typeColor,
+                        onSelected: (target) {
+                          setState(() {
+                            _variantOf = target;
+                          });
+                        },
+                      ),
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: Colors.grey[800]!),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              _isLoadingTargets ? 'Loading Pokémon list...' : (_variantOf ?? 'Select Base Species...'),
+                              style: TextStyle(
+                                color: _variantOf != null ? Colors.white : Colors.grey,
+                                fontSize: 14,
+                                fontWeight: _variantOf != null ? FontWeight.bold : FontWeight.normal,
+                              ),
+                            ),
+                            _isLoadingTargets
+                                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                                : const Icon(Icons.arrow_drop_down, color: Colors.grey),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
+          ],
+
+          // 4. Mega Evolution
+          if (_relationType == 'mega') ...[
+            const Text(
+              'Base Pokémon to Mega Evolve (e.g. Charizard for Mega Charizard X):',
+              style: TextStyle(color: Colors.grey, fontSize: 11),
+            ),
+            const SizedBox(height: 6),
+            GestureDetector(
+              onTap: _isLoadingTargets ? null : () => _showRelationTargetSelector(
+                typeColor,
+                onSelected: (target) {
+                  setState(() {
+                    _relationTarget = target;
+                  });
+                },
+              ),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF131322),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.grey[800]!),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      _isLoadingTargets ? 'Loading Pokémon list...' : (_relationTarget ?? 'Select Base Pokémon...'),
+                      style: TextStyle(
+                        color: _relationTarget != null ? Colors.white : Colors.grey,
+                        fontSize: 14,
+                        fontWeight: _relationTarget != null ? FontWeight.bold : FontWeight.normal,
+                      ),
+                    ),
+                    _isLoadingTargets
+                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.arrow_drop_down, color: Colors.grey),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _relationMethodController,
+              style: const TextStyle(color: Colors.white, fontSize: 13),
+              decoration: InputDecoration(
+                labelText: 'Mega Stone / Trigger Item (e.g. Charizardite X)',
+                labelStyle: const TextStyle(color: Colors.grey, fontSize: 12),
+                filled: true,
+                fillColor: const Color(0xFF131322),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+              ),
+            ),
+          ],
+
+          // 5. Related Form
+          if (_relationType == 'related') ...[
+            const Text(
+              'Related Base Pokémon (e.g. Greninja for Ash-Greninja):',
+              style: TextStyle(color: Colors.grey, fontSize: 11),
+            ),
+            const SizedBox(height: 6),
+            GestureDetector(
+              onTap: _isLoadingTargets ? null : () => _showRelationTargetSelector(
+                typeColor,
+                onSelected: (target) {
+                  setState(() {
+                    _relationTarget = target;
+                  });
+                },
+              ),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF131322),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.grey[800]!),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      _isLoadingTargets ? 'Loading Pokémon list...' : (_relationTarget ?? 'Select Related Base Pokémon...'),
+                      style: TextStyle(
+                        color: _relationTarget != null ? Colors.white : Colors.grey,
+                        fontSize: 14,
+                        fontWeight: _relationTarget != null ? FontWeight.bold : FontWeight.normal,
+                      ),
+                    ),
+                    _isLoadingTargets
+                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.arrow_drop_down, color: Colors.grey),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _relationMethodController,
+              style: const TextStyle(color: Colors.white, fontSize: 13),
+              decoration: InputDecoration(
+                labelText: 'Form Description / Note (e.g. Battle Bond Form)',
+                labelStyle: const TextStyle(color: Colors.grey, fontSize: 12),
+                filled: true,
+                fillColor: const Color(0xFF131322),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+              ),
+            ),
+          ],
         ],
       ),
     );

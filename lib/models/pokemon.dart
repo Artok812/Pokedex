@@ -23,6 +23,8 @@ class Pokemon {
   final String? customVariantOf;
   final String? customEvolvesFrom;
   final String? customEvolvesFromMethod;
+  final String? customEvolvesTo;
+  final String? customEvolvesToMethod;
   final String? customDescription;
   final int genderRate;
   final List<String> customImages;
@@ -48,6 +50,8 @@ class Pokemon {
     this.customVariantOf,
     this.customEvolvesFrom,
     this.customEvolvesFromMethod,
+    this.customEvolvesTo,
+    this.customEvolvesToMethod,
     this.customDescription,
     this.genderRate = -1,
     this.customImages = const [],
@@ -124,6 +128,8 @@ class Pokemon {
       customVariantOf: json['customVariantOf'] as String?,
       customEvolvesFrom: json['customEvolvesFrom'] as String?,
       customEvolvesFromMethod: json['customEvolvesFromMethod'] as String?,
+      customEvolvesTo: json['customEvolvesTo'] as String?,
+      customEvolvesToMethod: json['customEvolvesToMethod'] as String?,
       customDescription: json['customDescription'] as String?,
       genderRate: json['genderRate'] as int? ?? -1,
       customImages: (json['customImages'] as List?)?.map((e) => e as String).toList() ?? const [],
@@ -164,6 +170,8 @@ class Pokemon {
       'customVariantOf': customVariantOf,
       'customEvolvesFrom': customEvolvesFrom,
       'customEvolvesFromMethod': customEvolvesFromMethod,
+      'customEvolvesTo': customEvolvesTo,
+      'customEvolvesToMethod': customEvolvesToMethod,
       'customDescription': customDescription,
       'genderRate': genderRate,
       'customImages': customImages,
@@ -196,6 +204,20 @@ class Pokemon {
     }
     if (customRelationType == 'evolution' || customRelationType == 'mega') {
       return customRelationMethod;
+    }
+    return null;
+  }
+
+  String? get effectiveEvolvesTo {
+    if (customEvolvesTo != null && customEvolvesTo!.trim().isNotEmpty) {
+      return customEvolvesTo;
+    }
+    return null;
+  }
+
+  String? get effectiveEvolvesToMethod {
+    if (customEvolvesToMethod != null && customEvolvesToMethod!.trim().isNotEmpty) {
+      return customEvolvesToMethod;
     }
     return null;
   }

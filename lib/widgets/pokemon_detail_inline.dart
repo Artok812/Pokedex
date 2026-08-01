@@ -9,9 +9,11 @@ import '../providers/pokemon_provider.dart';
 import '../services/poke_api_service.dart';
 import '../services/fakemon_storage_service.dart';
 import '../services/obtainability_service.dart';
+import '../services/region_map_service.dart';
 import 'type_badge.dart';
 import 'stat_bar.dart';
 import 'offline_image.dart';
+import 'region_map_view.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../utils/app_colors.dart';
 
@@ -180,7 +182,7 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
         final nodeName = node.pokemon.name.toLowerCase().replaceAll(' ', '-');
         
         final directChildren = allCustomList.where((custom) {
-          final target = custom.effectiveEvolvesFrom ?? (
+          final fromTarget = custom.effectiveEvolvesFrom ?? (
             (custom.customRelationType == 'evolution' || custom.customRelationType == 'mega' ||
              (custom.customRelationType == 'related' && (
                 custom.name.toLowerCase().contains('bond') || 
@@ -190,10 +192,25 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
               )
              )) ? custom.customRelationTarget : null
           );
-          if (target == null) return false;
-          
-          final targetClean = target.toLowerCase().replaceAll(' ', '-');
-          return targetClean == nodeName || targetClean == node.pokemon.name.toLowerCase();
+
+          bool matchesFrom = false;
+          if (fromTarget != null) {
+            final targetClean = fromTarget.toLowerCase().replaceAll(' ', '-');
+            matchesFrom = targetClean == nodeName || targetClean == node.pokemon.name.toLowerCase();
+          }
+
+          bool matchesTo = false;
+          for (final c in allCustomList) {
+            if ((c.name.toLowerCase().replaceAll(' ', '-') == nodeName || c.name.toLowerCase() == node.pokemon.name.toLowerCase()) && c.effectiveEvolvesTo != null) {
+              final toClean = c.effectiveEvolvesTo!.toLowerCase().replaceAll(' ', '-');
+              if (toClean == custom.name.toLowerCase().replaceAll(' ', '-') || toClean == custom.name.toLowerCase()) {
+                matchesTo = true;
+                break;
+              }
+            }
+          }
+
+          return matchesFrom || matchesTo;
         }).toList();
         
         for (final child in directChildren) {
@@ -1390,121 +1407,7 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
   }
 
   Widget _buildRelationCard(Pokemon pokemon, Color typeColor) {
-    if (!pokemon.isCustom) return const SizedBox.shrink();
-
-    final String? variantOf = pokemon.effectiveVariantOf;
-    final String? evolvesFrom = pokemon.effectiveEvolvesFrom;
-
-    if (variantOf == null && evolvesFrom == null && (pokemon.customRelationType == null || pokemon.customRelationType == 'new')) {
-      return const SizedBox.shrink();
-    }
-
-    final items = <Map<String, dynamic>>[];
-    if (variantOf != null) {
-      items.add({
-        'label': 'Regional Variant of',
-        'target': variantOf,
-        'icon': Icons.public_rounded,
-      });
-    }
-    if (evolvesFrom != null) {
-      final method = pokemon.effectiveEvolvesFromMethod;
-      items.add({
-        'label': method != null && method.isNotEmpty ? 'Evolves from ($method)' : 'Evolves from',
-        'target': evolvesFrom,
-        'icon': Icons.trending_up_rounded,
-      });
-    }
-    if (items.isEmpty && pokemon.customRelationTarget != null && pokemon.customRelationType != 'new') {
-      items.add({
-        'label': '${pokemon.customRelationType} of',
-        'target': pokemon.customRelationTarget!,
-        'icon': Icons.link_rounded,
-      });
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Relationship',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        const SizedBox(height: 8),
-        for (final item in items) ...[
-          Builder(builder: (context) {
-            final target = item['target'] as String;
-            final label = item['label'] as String;
-            final icon = item['icon'] as IconData;
-            final targetId = _findPokemonIdByName(target);
-            final isClickable = targetId != null;
-
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 8.0),
-              child: GestureDetector(
-                onTap: isClickable
-                    ? () {
-                        context.read<PokemonProvider>().selectPokemon(targetId, target);
-                      }
-                    : null,
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF1E1E2E),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: isClickable ? typeColor.withValues(alpha: 0.5) : Colors.grey[800]!,
-                      width: 1,
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(icon, color: typeColor, size: 28),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              label,
-                              style: TextStyle(
-                                color: Colors.grey[500],
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              target,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (isClickable)
-                        Icon(
-                          Icons.arrow_forward_ios_rounded,
-                          color: typeColor,
-                          size: 16,
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          }),
-        ],
-      ],
-    );
+    return const SizedBox.shrink();
   }
 
   List<PokemonListItem> _getAlternateForms(Pokemon pokemon, PokemonSpecies? species) {
@@ -1773,6 +1676,62 @@ class _ObtainabilityDialogState extends State<_ObtainabilityDialog> {
     }
   }
 
+  void _openHabitatMap() {
+    if (_selectedGame == null || _gamesMap == null) return;
+    final encounters = _gamesMap![_selectedGame] ?? [];
+    final locationNames = encounters.map((e) => e.locationName).toList();
+    final regionId = RegionMapService.getRegionIdForGame(_selectedGame!);
+
+    showDialog(
+      context: context,
+      builder: (context) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.all(12),
+        child: Container(
+          height: MediaQuery.of(context).size.height * 0.8,
+          decoration: BoxDecoration(
+            color: const Color(0xFF161625),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: widget.typeColor, width: 1.5),
+          ),
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  children: [
+                    Icon(Icons.map_rounded, color: widget.typeColor),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Habitat Map - ${widget.pokemon.name.toUpperCase()} (${regionId.toUpperCase()})',
+                        style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded, color: Colors.white70),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: RegionMapView(
+                  regionId: regionId,
+                  selectedGame: _selectedGame,
+                  highlightPokemonId: widget.pokemon.id,
+                  highlightPokemonName: widget.pokemon.name,
+                  highlightLocationNames: locationNames,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     Widget content;
@@ -1864,7 +1823,28 @@ class _ObtainabilityDialogState extends State<_ObtainabilityDialog> {
               });
             },
           ),
+          const SizedBox(height: 12),
+
+          // Interactive Habitat Map Button
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: _openHabitatMap,
+              icon: const Icon(Icons.explore_rounded, size: 18),
+              label: const Text(
+                'Interactive Habitat Map',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: widget.typeColor.withValues(alpha: 0.85),
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                padding: const EdgeInsets.symmetric(vertical: 10),
+              ),
+            ),
+          ),
           const SizedBox(height: 16),
+
           const Align(
             alignment: Alignment.centerLeft,
             child: Text(
@@ -1875,7 +1855,7 @@ class _ObtainabilityDialogState extends State<_ObtainabilityDialog> {
           const SizedBox(height: 8),
           Flexible(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 300),
+              constraints: const BoxConstraints(maxHeight: 260),
               child: ListView.builder(
                 shrinkWrap: true,
                 itemCount: encounters.length,

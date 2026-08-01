@@ -2991,6 +2991,19 @@ class _CompareChooseDialogState extends State<CompareChooseDialog> {
       if (evolvesFromMethod != compareEvolvesFromMethod) {
         children.add(_buildDiffText('Evolution Method', evolvesFromMethod ?? 'None', true));
       }
+
+      final String? evolvesTo = target['customEvolvesTo'];
+      final String? compareEvolvesTo = compare['customEvolvesTo'];
+      final String? evolvesToMethod = target['customEvolvesToMethod'];
+      final String? compareEvolvesToMethod = compare['customEvolvesToMethod'];
+
+      if (evolvesTo != compareEvolvesTo) {
+        children.add(_buildDiffText('Evolves Into', evolvesTo ?? 'None', true));
+      }
+      if (evolvesToMethod != compareEvolvesToMethod) {
+        children.add(_buildDiffText('Evolves Into Method', evolvesToMethod ?? 'None', true));
+      }
+
       if (isCustomImagesDiff) {
         final targetText = targetImages.isEmpty ? '0 images' : '${targetImages.length} image(s) (${targetImages.join(", ")})';
         children.add(_buildDiffText('Additional Images', targetText, true));
@@ -3063,6 +3076,7 @@ class _CompareChooseDialogState extends State<CompareChooseDialog> {
         'name', 'types', 'abilities', 'height', 'weight', 
         'customRelationType', 'customRelationTarget', 'customRelationMethod', 
         'customVariantOf', 'customEvolvesFrom', 'customEvolvesFromMethod',
+        'customEvolvesTo', 'customEvolvesToMethod',
         'stats', 'customDescription', 'moves', 'sprites', 'customImages',
         'custom_image_base64', 'custom_image_filename', 'additional_images_backup'
       }));
