@@ -1,4 +1,5 @@
 import 'dart:ui';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
@@ -38,7 +39,9 @@ void main() async {
   await TeamStorageService.init();
   await RosterStorageService.init();
   await FakemonStorageService.init();
-  await UpdateService.initializeLocalImagesPath();
+  if (!kIsWeb) {
+    await UpdateService.initializeLocalImagesPath();
+  }
   runApp(const PokedexApp());
 }
 

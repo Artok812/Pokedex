@@ -37,7 +37,6 @@ class PokemonProvider with ChangeNotifier {
   PokemonProvider(this._apiService) {
     _scopes = {
       FilterScope.pokedex: ScopeFilterState(
-        selectedType1: 'normal',
         derivedTypes: ['normal'],
       ),
       FilterScope.teamBuilder: ScopeFilterState(),
@@ -79,7 +78,11 @@ class PokemonProvider with ChangeNotifier {
   String? getSelectedType1(FilterScope scope) => _scopes[scope]!.selectedType1;
   String? getSelectedType2(FilterScope scope) => _scopes[scope]!.selectedType2;
   String? getSelectedRegion(FilterScope scope) => _scopes[scope]!.selectedRegion;
-  List<String> getDerivedTypes(FilterScope scope) => _scopes[scope]!.derivedTypes;
+  List<String> getDerivedTypes(FilterScope scope) {
+    final types = _scopes[scope]!.derivedTypes;
+    if (types.isNotEmpty) return types;
+    return scope == FilterScope.pokedex ? ['normal'] : [];
+  }
   int? getSelectedPokemonId(FilterScope scope) => _scopes[scope]!.selectedPokemonId;
   String? getSelectedPokemonName(FilterScope scope) => _scopes[scope]!.selectedPokemonName;
   PokemonSortOption getCurrentSortOption(FilterScope scope) => _scopes[scope]!.currentSortOption;

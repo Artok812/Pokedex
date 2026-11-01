@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../services/update_service.dart';
@@ -36,7 +37,7 @@ class OfflineImage extends StatelessWidget {
             placeholder: (context, url) => _buildPlaceholder(),
             errorWidget: (context, url, error) => _buildErrorExclamation(),
           );
-        } else {
+        } else if (!kIsWeb) {
           final file = File(customMon.artworkUrl);
           if (file.existsSync()) {
             return Image.file(
@@ -55,17 +56,19 @@ class OfflineImage extends StatelessWidget {
     }
 
     // 1. Try local downloaded file for EXACT pokemonId
-    final localFile = UpdateService.getLocalImageSync(pokemonId);
-    if (localFile != null) {
-      return Image.file(
-        localFile,
-        width: width,
-        height: height,
-        fit: fit,
-        cacheWidth: useArtwork ? null : 150,
-        cacheHeight: useArtwork ? null : 150,
-        errorBuilder: (context, error, stackTrace) => _buildNetworkOrAsset(context, pokemonId),
-      );
+    if (!kIsWeb) {
+      final localFile = UpdateService.getLocalImageSync(pokemonId);
+      if (localFile != null) {
+        return Image.file(
+          localFile,
+          width: width,
+          height: height,
+          fit: fit,
+          cacheWidth: useArtwork ? null : 150,
+          cacheHeight: useArtwork ? null : 150,
+          errorBuilder: (context, error, stackTrace) => _buildNetworkOrAsset(context, pokemonId),
+        );
+      }
     }
 
     // 2. Try network or bundled asset for EXACT pokemonId

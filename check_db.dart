@@ -15,17 +15,19 @@ void main() async {
   final species = data['species'] as Map?;
   final evolutionChains = data['evolution_chains'] as Map?;
   
+  print('Root keys: ${data.keys.toList()}');
+  print('all_pokemon: ${data['all_pokemon'] != null ? (data['all_pokemon'] as Map).keys.toList() : 'null'}');
+  if (data['all_pokemon'] != null && data['all_pokemon']['results'] != null) {
+    print('all_pokemon results count: ${(data['all_pokemon']['results'] as List).length}');
+  }
   print('Total pokemon key-value pairs: ${pokemon?.length}');
   print('Total species key-value pairs: ${species?.length}');
   print('Total evolution chains: ${evolutionChains?.length}');
   
-  if (pokemon != null) {
-    // Print a few keys
-    final keys = pokemon.keys.take(20).toList();
-    print('Sample pokemon keys: $keys');
-    
-    // Check if gen 4 pokemon (like turtwig id 387) is present
-    print('Is turtwig (387) present in pokemon? ${pokemon.containsKey("387") || pokemon.containsKey("turtwig")}');
-    print('Is piplup (393) present in pokemon? ${pokemon.containsKey("393") || pokemon.containsKey("piplup")}');
-  }
+  final allList = data['all_pokemon']?['results'] as List? ?? [];
+  print('Total all_pokemon items: ${allList.length}');
+  print('Total types_map items: ${(data['types_map'] as Map?)?.length}');
+  print('Total abilities_list items: ${(data['abilities_list'] as List?)?.length}');
+  print('Total moves_list items: ${(data['moves_list'] as List?)?.length}');
+  print('Total items_list items: ${(data['items_list'] as List?)?.length}');
 }

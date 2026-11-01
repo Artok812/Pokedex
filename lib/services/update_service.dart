@@ -337,6 +337,7 @@ class UpdateService with ChangeNotifier {
   static final Set<int> _availableImageIds = {};
 
   static Future<void> initializeLocalImagesPath() async {
+    if (kIsWeb) return;
     try {
       final docsDir = await getApplicationDocumentsDirectory();
       _localImagesPath = p.join(docsDir.path, 'images', 'pokemon');
@@ -366,12 +367,13 @@ class UpdateService with ChangeNotifier {
   }
 
   static File? getLocalImageSync(int id) {
-    if (_localImagesPath == null || !_availableImageIds.contains(id)) return null;
+    if (kIsWeb || _localImagesPath == null || !_availableImageIds.contains(id)) return null;
     return File(p.join(_localImagesPath!, '$id.png'));
   }
 
   /// Helper to get the local image path for a Pokemon ID
   static Future<File?> getLocalImage(int id) async {
+    if (kIsWeb) return null;
     if (_availableImageIds.contains(id) && _localImagesPath != null) {
       return File(p.join(_localImagesPath!, '$id.png'));
     }

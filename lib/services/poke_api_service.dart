@@ -72,6 +72,14 @@ class PokeApiService {
   static Box? _movesBox;
   static Box? _itemsBox;
 
+  // In-memory web caches (Flutter Web cannot do multi-MB IndexedDB bulk writes reliably)
+  static Map<String, dynamic>? _webPokemonMap;
+  static Map<String, dynamic>? _webSpeciesMap;
+  static Map<String, dynamic>? _webEvolutionMap;
+  static Map<String, dynamic>? _webAbilitiesMap;
+  static Map<String, dynamic>? _webMovesMap;
+  static Map<String, dynamic>? _webItemsMap;
+
   static Future<Box> _getMetadataBox() async {
     _metadataBox ??= await Hive.openBox('pokedex_metadata');
     return _metadataBox!;
@@ -144,6 +152,11 @@ class PokeApiService {
   }
 
   static Future<Map<String, dynamic>?> getCachedPokemonJson(String key) async {
+    if (kIsWeb && _webPokemonMap != null) {
+      final data = _webPokemonMap![key.toLowerCase()];
+      if (data == null) return null;
+      return _recursivelyCastMap(data as Map);
+    }
     final box = await _getPokemonBox();
     final data = await box.get(key.toLowerCase());
     if (data == null) return null;
@@ -165,24 +178,32 @@ class PokeApiService {
 
   static Future<void> reloadDb() async {
     _isDbLoaded = false;
+    _webPokemonMap = null;
+    _webSpeciesMap = null;
+    _webEvolutionMap = null;
+    _webAbilitiesMap = null;
+    _webMovesMap = null;
+    _webItemsMap = null;
     
-    final metadataBox = await _getMetadataBox();
-    await metadataBox.put('db_imported', false);
-    
-    // Clear other boxes so we don't have leftover data
-    final pokemonBox = await _getPokemonBox();
-    await pokemonBox.clear();
-    final speciesBox = await _getSpeciesBox();
-    await speciesBox.clear();
-    final evolutionBox = await _getEvolutionBox();
-    await evolutionBox.clear();
-    
-    final abilitiesBox = await _getAbilitiesBox();
-    await abilitiesBox.clear();
-    final movesBox = await _getMovesBox();
-    await movesBox.clear();
-    final itemsBox = await _getItemsBox();
-    await itemsBox.clear();
+    if (!kIsWeb) {
+      final metadataBox = await _getMetadataBox();
+      await metadataBox.put('db_imported', false);
+      
+      // Clear other boxes so we don't have leftover data
+      final pokemonBox = await _getPokemonBox();
+      await pokemonBox.clear();
+      final speciesBox = await _getSpeciesBox();
+      await speciesBox.clear();
+      final evolutionBox = await _getEvolutionBox();
+      await evolutionBox.clear();
+      
+      final abilitiesBox = await _getAbilitiesBox();
+      await abilitiesBox.clear();
+      final movesBox = await _getMovesBox();
+      await movesBox.clear();
+      final itemsBox = await _getItemsBox();
+      await itemsBox.clear();
+    }
 
     await _ensureDbLoaded();
   }
@@ -195,6 +216,99 @@ class PokeApiService {
     _dbLoadCompleter = Completer<void>();
 
     try {
+      if (kIsWeb) {
+        final jsonString = await rootBundle.loadString('assets/data/pokedex.json');
+        final db = jsonDecode(jsonString) as Map<String, dynamic>;
+
+        final allPokemonData = db['all_pokemon'];
+        _allPokemon = allPokemonData is Map ? _recursivelyCastMap(allPokemonData) : null;
+
+        _typesMap = (db['types_map'] as Map?)?.map(
+          (k, v) => MapEntry(k.toString().toLowerCase(), List<String>.from(v as List)),
+        ) ?? {};
+
+        _abilitiesList = (db['abilities_list'] as List?)?.map(
+          (e) => _recursivelyCastMap(e as Map),
+        ).toList() ?? [];
+
+        _itemsList = (db['items_list'] as List?)?.map(
+          (e) => _recursivelyCastMap(e as Map),
+        ).toList() ?? [];
+
+        _movesList = (db['moves_list'] as List?)?.map(
+          (e) => _recursivelyCastMap(e as Map),
+        ).toList() ?? [];
+
+        _webPokemonMap = (db['pokemon'] as Map?) != null ? Map<String, dynamic>.from(db['pokemon']) : {};
+        _webSpeciesMap = (db['species'] as Map?) != null ? Map<String, dynamic>.from(db['species']) : {};
+        _webEvolutionMap = (db['evolution_chains'] as Map?) != null ? Map<String, dynamic>.from(db['evolution_chains']) : {};
+        _webAbilitiesMap = (db['abilities'] as Map?) != null ? Map<String, dynamic>.from(db['abilities']) : {};
+        _webMovesMap = (db['moves_detail'] as Map?) != null ? Map<String, dynamic>.from(db['moves_detail']) : {};
+        _webItemsMap = (db['items_detail'] as Map?) != null ? Map<String, dynamic>.from(db['items_detail']) : {};
+
+        _statsMap = {};
+        _webPokemonMap!.forEach((key, val) {
+          if (val is Map && val['stats'] != null) {
+            final stats = <String, int>{};
+            for (var s in val['stats']) {
+              if (s is Map && s['base_stat'] != null && s['stat']?['name'] != null) {
+                stats[s['stat']['name'].toString()] = s['base_stat'] as int;
+              }
+            }
+            _statsMap[val['id'].toString()] = stats;
+            _statsMap[val['name'].toString().toLowerCase()] = stats;
+          }
+        });
+
+        _populateVarietyToSpeciesIdMap();
+
+        final speciesMap = _webSpeciesMap;
+        if (speciesMap != null) {
+          speciesMap.forEach((speciesIdStr, speciesData) {
+            final speciesId = int.tryParse(speciesIdStr) ?? 0;
+            if (speciesId > 0 && speciesData is Map && speciesData['varieties'] != null) {
+              final varieties = speciesData['varieties'] as List;
+              for (var v in varieties) {
+                final pokemon = v['pokemon'];
+                if (pokemon != null && pokemon['url'] != null) {
+                  final url = pokemon['url'] as String;
+                  final segments = url.split('/').where((s) => s.isNotEmpty).toList();
+                  if (segments.isNotEmpty) {
+                    final varietyId = int.tryParse(segments.last);
+                    if (varietyId != null) {
+                      _varietyToSpeciesIdMap[varietyId] = speciesId;
+                    }
+                  }
+                }
+              }
+            }
+          });
+        }
+
+        final pokemonMap = _webPokemonMap;
+        if (pokemonMap != null) {
+          pokemonMap.forEach((pokemonIdStr, pokemonData) {
+            if (pokemonData is Map && pokemonData['id'] != null && pokemonData['species'] != null) {
+              final id = pokemonData['id'] as int;
+              final speciesUrl = pokemonData['species']['url'] as String? ?? '';
+              if (id > 0 && speciesUrl.isNotEmpty) {
+                final segments = speciesUrl.split('/').where((s) => s.isNotEmpty).toList();
+                if (segments.isNotEmpty) {
+                  final speciesId = int.tryParse(segments.last);
+                  if (speciesId != null) {
+                    _varietyToSpeciesIdMap[id] = speciesId;
+                  }
+                }
+              }
+            }
+          });
+        }
+
+        _isDbLoaded = true;
+        _dbLoadCompleter?.complete();
+        return;
+      }
+
       final docsDir = await getApplicationDocumentsDirectory();
       final metadataFile = File(p.join(docsDir.path, 'pokedex_metadata.hive'));
       if (!await metadataFile.exists()) {
@@ -393,7 +507,7 @@ class PokeApiService {
     }
 
     // 2. Try to load from local file
-    if (jsonString == null) {
+    if (jsonString == null && !kIsWeb) {
       try {
         final docsDir = await getApplicationDocumentsDirectory();
         final dataFile = File(p.join(docsDir.path, 'pokedex.json'));
@@ -408,7 +522,9 @@ class PokeApiService {
     // 3. Fallback to assets
     jsonString ??= await rootBundle.loadString('assets/data/pokedex.json');
 
-    final db = await compute(_decodeJson, jsonString);
+    final db = kIsWeb
+        ? (jsonDecode(jsonString) as Map<String, dynamic>)
+        : await compute(_decodeJson, jsonString);
 
     // Save metadata variables in memory
     _allPokemon = db['all_pokemon'];
@@ -580,6 +696,21 @@ class PokeApiService {
     await _ensureDbLoaded();
 
     final key = idOrName.toString().toLowerCase();
+
+    if (kIsWeb && _webPokemonMap != null) {
+      var data = _webPokemonMap![key];
+      if (data == null) {
+        final intId = int.tryParse(key);
+        if (intId != null) {
+          data = _webPokemonMap![intId.toString()];
+        }
+      }
+      if (data == null) {
+        throw Exception('Pokemon not found in offline database: $idOrName');
+      }
+      return Pokemon.fromJson(_recursivelyCastMap(data as Map));
+    }
+
     final box = await _getPokemonBox();
     var data = await box.get(key);
 
@@ -604,6 +735,15 @@ class PokeApiService {
     await _ensureDbLoaded();
 
     final key = id.toString();
+
+    if (kIsWeb && _webSpeciesMap != null) {
+      final data = _webSpeciesMap![key];
+      if (data == null) {
+        throw Exception('Species not found in offline database: $id');
+      }
+      return PokemonSpecies.fromJson(_recursivelyCastMap(data as Map));
+    }
+
     final box = await _getSpeciesBox();
     var data = await box.get(key);
 
@@ -623,6 +763,14 @@ class PokeApiService {
     final segments = uri.pathSegments;
     final idStr = segments[segments.length - 2];
 
+    if (kIsWeb && _webEvolutionMap != null) {
+      final data = _webEvolutionMap![idStr];
+      if (data == null) {
+        throw Exception('Evolution chain not found in offline database: $url');
+      }
+      return EvolutionChain.fromJson(_recursivelyCastMap(data as Map));
+    }
+
     final box = await _getEvolutionBox();
     var data = await box.get(idStr);
 
@@ -638,6 +786,18 @@ class PokeApiService {
     await _ensureDbLoaded();
 
     final key = name.toLowerCase().trim().replaceAll(' ', '-');
+
+    if (kIsWeb && _webAbilitiesMap != null) {
+      final data = _webAbilitiesMap![key];
+      if (data != null && data['flavor_text'] != null) {
+        return data['flavor_text'] as String;
+      }
+      if (data != null) {
+        return data['short_effect'] ?? data['effect'] ?? 'No description available.';
+      }
+      return 'No description available in offline database.';
+    }
+
     final box = await _getAbilitiesBox();
     final data = box.get(key);
 
@@ -660,9 +820,36 @@ class PokeApiService {
 
     final baseList = all.map((item) => PokemonListItem.fromJson(_recursivelyCastMap(item as Map))).toList();
 
-    // Dynamically inject all alternate forms/varieties found in species box
+    // Dynamically inject all alternate forms/varieties found in species data
     final listNames = baseList.map((p) => p.name.toLowerCase()).toSet();
     final varieties = <PokemonListItem>[];
+
+    if (kIsWeb && _webSpeciesMap != null) {
+      for (var spRaw in _webSpeciesMap!.values) {
+        if (spRaw != null) {
+          final sp = _recursivelyCastMap(spRaw as Map);
+          if (sp['varieties'] != null) {
+            for (var v in sp['varieties']) {
+              final pokemon = v['pokemon'];
+              if (pokemon != null) {
+                final name = pokemon['name'] as String;
+                final url = pokemon['url'] as String;
+
+                // Skip gmax / gigantamax forms
+                if (!name.contains('-gmax') && !name.contains('-gigantamax')) {
+                  final lowerName = name.toLowerCase();
+                  if (!listNames.contains(lowerName)) {
+                    listNames.add(lowerName);
+                    varieties.add(PokemonListItem(name: name, url: url));
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+      return [...baseList, ...varieties];
+    }
 
     final speciesBox = await _getSpeciesBox();
     for (var key in speciesBox.keys) {
@@ -709,6 +896,23 @@ class PokeApiService {
   Future<Map<String, dynamic>> fetchAbilityDetails(String name) async {
     await _ensureDbLoaded();
     final key = name.toLowerCase().trim().replaceAll(' ', '-');
+
+    if (kIsWeb && _webAbilitiesMap != null) {
+      final data = _webAbilitiesMap![key];
+      if (data != null && data is Map) {
+        return {
+          'name': name,
+          'flavor_text': data['flavor_text'] ?? data['effect'] ?? data['short_effect'] ?? 'No description available.',
+          'pokemon': data['pokemon'] ?? [],
+        };
+      }
+      return {
+        'name': name,
+        'flavor_text': 'No details available in offline database.',
+        'pokemon': [],
+      };
+    }
+
     final box = await _getAbilitiesBox();
     final data = box.get(key);
 
@@ -737,6 +941,20 @@ class PokeApiService {
   Future<Map<String, dynamic>> fetchItemDetails(String name) async {
     await _ensureDbLoaded();
     final key = name.toLowerCase().trim().replaceAll(' ', '-');
+
+    if (kIsWeb && _webItemsMap != null) {
+      final data = _webItemsMap![key];
+      if (data != null) {
+        return _recursivelyCastMap(data as Map);
+      }
+      return {
+        'name': name,
+        'flavor_text': 'No details available in offline database.',
+        'effect': 'No effect details available.',
+        'sprite_url': '',
+      };
+    }
+
     final box = await _getItemsBox();
     final data = box.get(key);
 
@@ -761,11 +979,30 @@ class PokeApiService {
   /// Fetch list of all moves with full details included
   Future<List<Map<String, dynamic>>> fetchFullMovesList() async {
     await _ensureDbLoaded();
-    
-    // First ensure the base list of moves is loaded
+
     final list = await fetchMovesList();
+
+    if (kIsWeb && _webMovesMap != null) {
+      final List<Map<String, dynamic>> result = [];
+      for (var m in list) {
+        final name = m['name'] as String? ?? '';
+        final key = name.toLowerCase().trim().replaceAll(' ', '-');
+        final detailsRaw = _webMovesMap![key];
+        final details = detailsRaw != null ? _recursivelyCastMap(detailsRaw as Map) : null;
+        result.add({
+          'name': name,
+          'url': m['url'] ?? '',
+          'type': details?['type'] as String? ?? 'normal',
+          'damage_class': details?['damage_class'] as String? ?? 'status',
+          'power': details?['power'] as int?,
+          'accuracy': details?['accuracy'] as int?,
+          'pp': details?['pp'] as int?,
+        });
+      }
+      return result;
+    }
+
     final movesBox = await _getMovesBox();
-    
     final List<Map<String, dynamic>> result = [];
     for (var m in list) {
       final name = m['name'] as String? ?? '';
@@ -789,6 +1026,24 @@ class PokeApiService {
   Future<Map<String, dynamic>> fetchMoveDetails(String name) async {
     await _ensureDbLoaded();
     final key = name.toLowerCase().trim().replaceAll(' ', '-');
+
+    if (kIsWeb && _webMovesMap != null) {
+      final data = _webMovesMap![key];
+      if (data != null) {
+        return _recursivelyCastMap(data as Map);
+      }
+      return {
+        'name': name,
+        'flavor_text': 'No details available in offline database.',
+        'power': null,
+        'accuracy': null,
+        'pp': null,
+        'type': 'normal',
+        'damage_class': 'status',
+        'pokemon': [],
+      };
+    }
+
     final box = await _getMovesBox();
     final data = box.get(key);
 
@@ -808,6 +1063,11 @@ class PokeApiService {
   }
 
   Map<String, dynamic>? getMoveDetailsSync(String name) {
+    if (kIsWeb && _webMovesMap != null) {
+      final data = _webMovesMap![name.toLowerCase().trim().replaceAll(' ', '-')];
+      if (data == null) return null;
+      return _recursivelyCastMap(data as Map);
+    }
     if (_movesBox == null || !_movesBox!.isOpen) return null;
     final data = _movesBox!.get(name.toLowerCase().trim().replaceAll(' ', '-'));
     if (data == null) return null;
@@ -815,6 +1075,11 @@ class PokeApiService {
   }
 
   Map<String, dynamic>? getAbilityDetailsSync(String name) {
+    if (kIsWeb && _webAbilitiesMap != null) {
+      final data = _webAbilitiesMap![name.toLowerCase().trim().replaceAll(' ', '-')];
+      if (data == null) return null;
+      return _recursivelyCastMap(data as Map);
+    }
     if (_abilitiesBox == null || !_abilitiesBox!.isOpen) return null;
     final data = _abilitiesBox!.get(name.toLowerCase().trim().replaceAll(' ', '-'));
     if (data == null) return null;
@@ -822,6 +1087,11 @@ class PokeApiService {
   }
 
   Map<String, dynamic>? getItemDetailsSync(String name) {
+    if (kIsWeb && _webItemsMap != null) {
+      final data = _webItemsMap![name.toLowerCase().trim().replaceAll(' ', '-')];
+      if (data == null) return null;
+      return _recursivelyCastMap(data as Map);
+    }
     if (_itemsBox == null || !_itemsBox!.isOpen) return null;
     final data = _itemsBox!.get(name.toLowerCase().trim().replaceAll(' ', '-'));
     if (data == null) return null;

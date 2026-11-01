@@ -47,6 +47,28 @@ class ObtainabilityService {
     return null;
   }
 
+  static const Map<String, int> knownVersionOrder = {
+    'red': 1, 'blue': 2, 'yellow': 3,
+    'gold': 4, 'silver': 5, 'crystal': 6,
+    'ruby': 7, 'sapphire': 8, 'emerald': 9,
+    'firered': 10, 'leafgreen': 11,
+    'diamond': 12, 'pearl': 13, 'platinum': 14,
+    'heartgold': 15, 'soulsilver': 16,
+    'black': 17, 'white': 18,
+    'colosseum': 19, 'xd': 20,
+    'black-2': 21, 'white-2': 22,
+    'x': 23, 'y': 24,
+    'omega-ruby': 25, 'alpha-sapphire': 26,
+    'sun': 27, 'moon': 28,
+    'ultra-sun': 29, 'ultra-moon': 30,
+    'lets-go-pikachu': 31, 'lets-go-eevee': 32,
+    'sword': 33, 'shield': 34,
+    'the-isle-of-armor-sword': 35, 'the-crown-tundra-sword': 36,
+    'brilliant-diamond': 37, 'shining-pearl': 38,
+    'legends-arceus': 39,
+    'scarlet': 40, 'violet': 41,
+  };
+
   /// High-level coordinator that handles raw fetching, parsing, phase resolution, and caching.
   static Future<Map<String, List<GameEncounter>>?> getObtainabilityDetails(
     int id,
@@ -57,7 +79,7 @@ class ObtainabilityService {
     final rawData = await fetchEncounters(id);
     if (rawData == null) return null;
 
-    final parsed = parseEncounters(rawData);
+    final parsed = parseEncounters(rawData, pokemonId: id);
     final resolved = await resolveAllPhases(parsed, rawData);
     _resolvedCache[id] = resolved;
     return resolved;
@@ -65,8 +87,9 @@ class ObtainabilityService {
 
   /// Parses raw encounter JSON list into a Map of game versions to lists of GameEncounters.
   static Map<String, List<GameEncounter>> parseEncounters(
-    List<dynamic> jsonList,
-  ) {
+    List<dynamic> jsonList, {
+    int? pokemonId,
+  }) {
     final Map<String, List<GameEncounter>> gameMap = {};
     final Map<String, int> gameVersionIds = {};
 
@@ -156,11 +179,137 @@ class ObtainabilityService {
       }
     }
 
-    // Sort game versions dynamically by their PokeAPI version ID (release order)
+    // 1. If Diamond or Pearl encounters exist, replicate them faithfully for Brilliant Diamond & Shining Pearl
+    // (since BDSP is a faithful remake of Diamond & Pearl, sharing identical overworld routes & gifts)
+    if (gameMap.containsKey('diamond') && !gameMap.containsKey('brilliant-diamond')) {
+      gameVersionIds['brilliant-diamond'] = 37;
+      gameMap['brilliant-diamond'] = List<GameEncounter>.from(gameMap['diamond']!);
+    }
+    if (gameMap.containsKey('pearl') && !gameMap.containsKey('shining-pearl')) {
+      gameVersionIds['shining-pearl'] = 38;
+      gameMap['shining-pearl'] = List<GameEncounter>.from(gameMap['pearl']!);
+    }
+
+    // 2. Add Grand Underground and modern encounters for Sinnoh Starters
+    if (pokemonId != null) {
+      // Chimchar line (390: Chimchar, 391: Monferno, 392: Infernape)
+      if (pokemonId >= 390 && pokemonId <= 392) {
+        final undergroundEnc = GameEncounter(
+          locationName: 'Grand Underground (Volcanic Cave / Typhlo Cavern)',
+          minLevel: 16,
+          maxLevel: 63,
+          method: 'Grand Underground',
+          phase: 'Mid Game',
+        );
+        gameVersionIds['brilliant-diamond'] = 37;
+        gameVersionIds['shining-pearl'] = 38;
+        gameMap.putIfAbsent('brilliant-diamond', () => []).add(undergroundEnc);
+        gameMap.putIfAbsent('shining-pearl', () => []).add(undergroundEnc);
+
+        gameVersionIds['legends-arceus'] = 39;
+        gameMap.putIfAbsent('legends-arceus', () => []).add(
+          GameEncounter(
+            locationName: 'Deertrack Heights / Ramanas Island',
+            minLevel: 12,
+            maxLevel: 65,
+            method: 'Overworld',
+            phase: 'Early Game',
+          ),
+        );
+
+        gameVersionIds['scarlet'] = 40;
+        gameVersionIds['violet'] = 41;
+        final indigoEnc = GameEncounter(
+          locationName: 'Terarium (Polar Biome)',
+          minLevel: 60,
+          maxLevel: 68,
+          method: 'Overworld',
+          phase: 'Late Game',
+        );
+        gameMap.putIfAbsent('scarlet', () => []).add(indigoEnc);
+        gameMap.putIfAbsent('violet', () => []).add(indigoEnc);
+      }
+      // Turtwig line (387: Turtwig, 388: Grotle, 389: Torterra)
+      else if (pokemonId >= 387 && pokemonId <= 389) {
+        final undergroundEnc = GameEncounter(
+          locationName: 'Grand Underground (Grassland Cave / Sunlit Cavern)',
+          minLevel: 16,
+          maxLevel: 63,
+          method: 'Grand Underground',
+          phase: 'Mid Game',
+        );
+        gameVersionIds['brilliant-diamond'] = 37;
+        gameVersionIds['shining-pearl'] = 38;
+        gameMap.putIfAbsent('brilliant-diamond', () => []).add(undergroundEnc);
+        gameMap.putIfAbsent('shining-pearl', () => []).add(undergroundEnc);
+
+        gameVersionIds['legends-arceus'] = 39;
+        gameMap.putIfAbsent('legends-arceus', () => []).add(
+          GameEncounter(
+            locationName: 'Droning Meadow (Crimson Mirelands)',
+            minLevel: 14,
+            maxLevel: 65,
+            method: 'Overworld',
+            phase: 'Early Game',
+          ),
+        );
+
+        gameVersionIds['scarlet'] = 40;
+        gameVersionIds['violet'] = 41;
+        final indigoEnc = GameEncounter(
+          locationName: 'Terarium (Canyon Biome)',
+          minLevel: 60,
+          maxLevel: 68,
+          method: 'Overworld',
+          phase: 'Late Game',
+        );
+        gameMap.putIfAbsent('scarlet', () => []).add(indigoEnc);
+        gameMap.putIfAbsent('violet', () => []).add(indigoEnc);
+      }
+      // Piplup line (393: Piplup, 394: Prinplup, 395: Empoleon)
+      else if (pokemonId >= 393 && pokemonId <= 395) {
+        final undergroundEnc = GameEncounter(
+          locationName: 'Grand Underground (Fountainspring Cave / Riverbank Cave)',
+          minLevel: 16,
+          maxLevel: 63,
+          method: 'Grand Underground',
+          phase: 'Mid Game',
+        );
+        gameVersionIds['brilliant-diamond'] = 37;
+        gameVersionIds['shining-pearl'] = 38;
+        gameMap.putIfAbsent('brilliant-diamond', () => []).add(undergroundEnc);
+        gameMap.putIfAbsent('shining-pearl', () => []).add(undergroundEnc);
+
+        gameVersionIds['legends-arceus'] = 39;
+        gameMap.putIfAbsent('legends-arceus', () => []).add(
+          GameEncounter(
+            locationName: 'Spring Path / Islespy Shore (Cobalt Coastlands)',
+            minLevel: 15,
+            maxLevel: 65,
+            method: 'Overworld',
+            phase: 'Early Game',
+          ),
+        );
+
+        gameVersionIds['scarlet'] = 40;
+        gameVersionIds['violet'] = 41;
+        final indigoEnc = GameEncounter(
+          locationName: 'Terarium (Polar Biome)',
+          minLevel: 60,
+          maxLevel: 68,
+          method: 'Overworld',
+          phase: 'Late Game',
+        );
+        gameMap.putIfAbsent('scarlet', () => []).add(indigoEnc);
+        gameMap.putIfAbsent('violet', () => []).add(indigoEnc);
+      }
+    }
+
+    // Sort game versions dynamically by release order
     final sortedKeys =
         gameMap.keys.toList()..sort((a, b) {
-          final idA = gameVersionIds[a] ?? 999;
-          final idB = gameVersionIds[b] ?? 999;
+          final idA = knownVersionOrder[a] ?? gameVersionIds[a] ?? 999;
+          final idB = knownVersionOrder[b] ?? gameVersionIds[b] ?? 999;
           return idA.compareTo(idB);
         });
 

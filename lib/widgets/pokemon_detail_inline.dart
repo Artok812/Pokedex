@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/pokemon.dart';
@@ -791,7 +792,7 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
           size: 80,
         ),
       );
-    } else {
+    } else if (!kIsWeb) {
       final file = File(path);
       if (file.existsSync()) {
         return Image.file(
@@ -803,14 +804,13 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
             size: 80,
           ),
         );
-      } else {
-        return const Icon(
-          Icons.image_not_supported_rounded,
-          color: Colors.grey,
-          size: 80,
-        );
       }
     }
+    return const Icon(
+      Icons.image_not_supported_rounded,
+      color: Colors.grey,
+      size: 80,
+    );
   }
 
   @override

@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../services/location_service.dart';
+import '../services/region_map_service.dart';
 import '../widgets/offline_image.dart';
+import '../widgets/region_map_view.dart';
 import 'pokemon_detail_screen.dart';
 import '../utils/app_colors.dart';
 
@@ -26,6 +28,7 @@ class _LocationScreenState extends State<LocationScreen> {
   bool _isLoadingSearchIndex = true;
   bool _isLoadingLocations = false;
   bool _isLoadingEncounters = false;
+  bool _isMapView = false;
   String? _error;
 
   @override
@@ -207,6 +210,18 @@ class _LocationScreenState extends State<LocationScreen> {
           ),
         ),
         iconTheme: const IconThemeData(color: Colors.white),
+        actions: [
+          IconButton(
+            icon: Icon(_isMapView ? Icons.list_alt_rounded : Icons.map_rounded),
+            tooltip: _isMapView ? 'Switch to List View' : 'Switch to Interactive Map',
+            onPressed: () {
+              setState(() {
+                _isMapView = !_isMapView;
+              });
+            },
+          ),
+          const SizedBox(width: 8),
+        ],
       ),
       body: Stack(
         children: [
@@ -390,8 +405,23 @@ class _LocationScreenState extends State<LocationScreen> {
                   const SizedBox(height: 12),
                 ],
 
-                // 4. Main Body Content
-                Expanded(child: _buildMainContent()),
+                // 4. Main Body Content (Map or List)
+                Expanded(
+                  child: _isMapView
+                      ? RegionMapView(
+                          regionId: _selectedGame != null
+                              ? RegionMapService.getRegionIdForGame(_selectedGame!)
+                              : 'kanto',
+                          selectedGame: _selectedGame,
+                          initialSelectedLocation: _selectedLocation,
+                          onPinSelected: (pin) {
+                            if (_selectedGame != null && pin.pokeApiKeys.isNotEmpty) {
+                              _onLocationSelected(pin.pokeApiKeys.first);
+                            }
+                          },
+                        )
+                      : _buildMainContent(),
+                ),
               ],
             ),
           ),
