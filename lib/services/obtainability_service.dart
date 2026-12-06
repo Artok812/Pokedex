@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:http/http.dart' as http;
+import 'package:flutter/services.dart';
 import 'logger_service.dart';
 
 class GameEncounter {
@@ -21,30 +21,63 @@ class GameEncounter {
 class ObtainabilityService {
   static final Map<int, List<dynamic>> _encounterCache = {};
   static final Map<int, Map<String, List<GameEncounter>>> _resolvedCache = {};
+  static Map<String, dynamic>? _offlineEncountersDb;
 
-  /// Fetches raw encounter data for a Pokémon from PokeAPI, using a local memory cache.
+  /// Loads the bundled encounters database from assets/data/encounters.json or pokedex.json.
+  static Future<Map<String, dynamic>> ensureLoaded() async {
+    if (_offlineEncountersDb != null && _offlineEncountersDb!['encounters'] != null) {
+      return _offlineEncountersDb!;
+    }
+    // 1. Try encounters.json
+    try {
+      final jsonStr = await rootBundle.loadString('assets/data/encounters.json');
+      final decoded = jsonDecode(jsonStr) as Map<String, dynamic>;
+      if (decoded['encounters'] != null) {
+        _offlineEncountersDb = decoded;
+        return _offlineEncountersDb!;
+      }
+    } catch (_) {}
+
+    // 2. Fallback to pokedex.json (which contains encounters, regions, and location_encounters)
+    try {
+      final pokeJsonStr = await rootBundle.loadString('assets/data/pokedex.json');
+      final pokeMap = jsonDecode(pokeJsonStr) as Map<String, dynamic>;
+      if (pokeMap['encounters'] != null) {
+        _offlineEncountersDb = {
+          'encounters': pokeMap['encounters'],
+          'regions': pokeMap['regions'],
+          'location_encounters': pokeMap['location_encounters'],
+        };
+        return _offlineEncountersDb!;
+      }
+    } catch (e, stackTrace) {
+      LoggerService.error('Failed to load offline encounters from pokedex.json', e, stackTrace);
+    }
+
+    _offlineEncountersDb ??= {};
+    return _offlineEncountersDb!;
+  }
+
+  /// Clears cache and reloads the offline encounters database.
+  static void reloadDb() {
+    _offlineEncountersDb = null;
+    _encounterCache.clear();
+    _resolvedCache.clear();
+  }
+
+  /// Fetches raw encounter data for a Pokémon from the local offline database.
   static Future<List<dynamic>?> fetchEncounters(int id) async {
     if (_encounterCache.containsKey(id)) {
       return _encounterCache[id];
     }
-    try {
-      final response = await http
-          .get(Uri.parse('https://pokeapi.co/api/v2/pokemon/$id/encounters'))
-          .timeout(const Duration(seconds: 10));
-
-      if (response.statusCode == 200) {
-        final decoded = jsonDecode(response.body) as List;
-        _encounterCache[id] = decoded;
-        return decoded;
-      }
-    } catch (e, stackTrace) {
-      LoggerService.error(
-        'Failed to fetch encounters for pokemon $id',
-        e,
-        stackTrace,
-      );
+    final db = await ensureLoaded();
+    final encountersMap = db['encounters'] as Map<String, dynamic>?;
+    if (encountersMap != null && encountersMap.containsKey(id.toString())) {
+      final list = encountersMap[id.toString()] as List;
+      _encounterCache[id] = list;
+      return list;
     }
-    return null;
+    return [];
   }
 
   static const Map<String, int> knownVersionOrder = {
@@ -77,12 +110,9 @@ class ObtainabilityService {
       return _resolvedCache[id];
     }
     final rawData = await fetchEncounters(id);
-    if (rawData == null) return null;
-
-    final parsed = parseEncounters(rawData, pokemonId: id);
-    final resolved = await resolveAllPhases(parsed, rawData);
-    _resolvedCache[id] = resolved;
-    return resolved;
+    final parsed = parseEncounters(rawData ?? [], pokemonId: id);
+    _resolvedCache[id] = parsed;
+    return parsed;
   }
 
   /// Parses raw encounter JSON list into a Map of game versions to lists of GameEncounters.
@@ -94,34 +124,45 @@ class ObtainabilityService {
     final Map<String, int> gameVersionIds = {};
 
     for (final item in jsonList) {
-      final locationArea = item['location_area'];
-      final rawLocationName = locationArea['name'] as String;
+      String rawLocationName = '';
+      if (item['location_area'] != null) {
+        rawLocationName = item['location_area']['name'] as String? ?? '';
+      } else if (item['location'] != null) {
+        rawLocationName = item['location'] as String? ?? '';
+      }
       final locationName = formatGameName(rawLocationName);
 
-      final versionDetails = item['version_details'] as List;
+      final versionDetails = (item['version_details'] ?? item['versions']) as List? ?? [];
       for (final versionDetail in versionDetails) {
-        final version = versionDetail['version'];
-        final gameName = version['name'] as String;
-        final versionUrl = version['url'] as String;
-
-        // Extract version ID from URL (e.g., https://pokeapi.co/api/v2/version/1/)
+        String gameName = '';
         int versionId = 999;
-        try {
-          final uriParts =
-              versionUrl.split('/').where((s) => s.isNotEmpty).toList();
-          if (uriParts.isNotEmpty) {
-            versionId = int.tryParse(uriParts.last) ?? 999;
-          }
-        } catch (_) {}
+        if (versionDetail['version'] is Map) {
+          gameName = versionDetail['version']['name'] as String? ?? '';
+          final versionUrl = versionDetail['version']['url'] as String? ?? '';
+          try {
+            final uriParts = versionUrl.split('/').where((s) => s.isNotEmpty).toList();
+            if (uriParts.isNotEmpty) {
+              versionId = int.tryParse(uriParts.last) ?? 999;
+            }
+          } catch (_) {}
+        } else if (versionDetail['version'] is String) {
+          gameName = versionDetail['version'] as String;
+          versionId = knownVersionOrder[gameName] ?? 999;
+        }
 
+        if (gameName.isEmpty) continue;
         gameVersionIds[gameName] = versionId;
 
-        final encounterDetails = versionDetail['encounter_details'] as List;
+        final encounterDetails = (versionDetail['encounter_details'] ?? versionDetail['details']) as List? ?? [];
         for (final detail in encounterDetails) {
-          final minLevel = detail['min_level'] as int;
-          final maxLevel = detail['max_level'] as int;
-          final methodInfo = detail['method'];
-          final methodName = formatGameName(methodInfo['name'] as String);
+          final minLevel = (detail['min_level'] ?? detail['min'] ?? 1) as int;
+          final maxLevel = (detail['max_level'] ?? detail['max'] ?? 1) as int;
+          String methodName = 'Walk';
+          if (detail['method'] is Map) {
+            methodName = formatGameName(detail['method']['name'] as String? ?? 'walk');
+          } else if (detail['method'] is String) {
+            methodName = formatGameName(detail['method'] as String);
+          }
 
           final list = gameMap.putIfAbsent(gameName, () => []);
           final existingIndex = list.indexWhere(
@@ -129,14 +170,21 @@ class ObtainabilityService {
                 enc.locationName == locationName && enc.method == methodName,
           );
 
+          String phase;
+          if (minLevel <= 20) {
+            phase = 'Early Game';
+          } else if (minLevel <= 40) {
+            phase = 'Mid Game';
+          } else {
+            phase = 'Late Game';
+          }
+
           if (existingIndex != -1) {
             final existing = list[existingIndex];
             final newMin =
                 minLevel < existing.minLevel ? minLevel : existing.minLevel;
             final newMax =
                 maxLevel > existing.maxLevel ? maxLevel : existing.maxLevel;
-
-            // Re-classify phase based on the lowest level we can catch it at
             String newPhase;
             if (newMin <= 20) {
               newPhase = 'Early Game';
@@ -145,7 +193,6 @@ class ObtainabilityService {
             } else {
               newPhase = 'Late Game';
             }
-
             list[existingIndex] = GameEncounter(
               locationName: locationName,
               minLevel: newMin,
@@ -154,17 +201,6 @@ class ObtainabilityService {
               phase: newPhase,
             );
           } else {
-            // Classification logic based on level:
-            // <= 20: Early Game, <= 40: Mid Game, > 40: Late Game
-            String phase;
-            if (minLevel <= 20) {
-              phase = 'Early Game';
-            } else if (minLevel <= 40) {
-              phase = 'Mid Game';
-            } else {
-              phase = 'Late Game';
-            }
-
             list.add(
               GameEncounter(
                 locationName: locationName,
@@ -303,6 +339,255 @@ class ObtainabilityService {
         gameMap.putIfAbsent('scarlet', () => []).add(indigoEnc);
         gameMap.putIfAbsent('violet', () => []).add(indigoEnc);
       }
+      // Mudkip line (258: Mudkip, 259: Marshtomp, 260: Swampert)
+      else if (pokemonId >= 258 && pokemonId <= 260) {
+        final birchGift = GameEncounter(
+          locationName: 'Route 101 (Starter Gift from Professor Birch)',
+          minLevel: 5,
+          maxLevel: 5,
+          method: 'Gift',
+          phase: 'Early Game',
+        );
+        for (final ver in ['ruby', 'sapphire', 'emerald', 'omega-ruby', 'alpha-sapphire']) {
+          gameVersionIds[ver] = knownVersionOrder[ver] ?? 999;
+          gameMap.putIfAbsent(ver, () => []).add(birchGift);
+        }
+        final silphGift = GameEncounter(
+          locationName: 'Saffron City (Silph Co. - Gift from Steven Stone)',
+          minLevel: 5,
+          maxLevel: 5,
+          method: 'Gift',
+          phase: 'Late Game',
+        );
+        for (final ver in ['heartgold', 'soulsilver']) {
+          gameVersionIds[ver] = knownVersionOrder[ver] ?? 999;
+          gameMap.putIfAbsent(ver, () => []).add(silphGift);
+        }
+        final indigoEnc = GameEncounter(
+          locationName: 'Terarium (Coastal Biome)',
+          minLevel: 59,
+          maxLevel: 67,
+          method: 'Overworld',
+          phase: 'Late Game',
+        );
+        gameVersionIds['scarlet'] = 40;
+        gameVersionIds['violet'] = 41;
+        gameMap.putIfAbsent('scarlet', () => []).add(indigoEnc);
+        gameMap.putIfAbsent('violet', () => []).add(indigoEnc);
+      }
+      // Torchic line (255: Torchic, 256: Combusken, 257: Blaziken)
+      else if (pokemonId >= 255 && pokemonId <= 257) {
+        final birchGift = GameEncounter(
+          locationName: 'Route 101 (Starter Gift from Professor Birch)',
+          minLevel: 5,
+          maxLevel: 5,
+          method: 'Gift',
+          phase: 'Early Game',
+        );
+        for (final ver in ['ruby', 'sapphire', 'emerald', 'omega-ruby', 'alpha-sapphire']) {
+          gameVersionIds[ver] = knownVersionOrder[ver] ?? 999;
+          gameMap.putIfAbsent(ver, () => []).add(birchGift);
+        }
+        final silphGift = GameEncounter(
+          locationName: 'Saffron City (Silph Co. - Gift from Steven Stone)',
+          minLevel: 5,
+          maxLevel: 5,
+          method: 'Gift',
+          phase: 'Late Game',
+        );
+        for (final ver in ['heartgold', 'soulsilver']) {
+          gameVersionIds[ver] = knownVersionOrder[ver] ?? 999;
+          gameMap.putIfAbsent(ver, () => []).add(silphGift);
+        }
+        final indigoEnc = GameEncounter(
+          locationName: 'Terarium (Polar Biome)',
+          minLevel: 59,
+          maxLevel: 67,
+          method: 'Overworld',
+          phase: 'Late Game',
+        );
+        gameVersionIds['scarlet'] = 40;
+        gameVersionIds['violet'] = 41;
+        gameMap.putIfAbsent('scarlet', () => []).add(indigoEnc);
+        gameMap.putIfAbsent('violet', () => []).add(indigoEnc);
+      }
+      // Treecko line (252: Treecko, 253: Grovyle, 254: Sceptile)
+      else if (pokemonId >= 252 && pokemonId <= 254) {
+        final birchGift = GameEncounter(
+          locationName: 'Route 101 (Starter Gift from Professor Birch)',
+          minLevel: 5,
+          maxLevel: 5,
+          method: 'Gift',
+          phase: 'Early Game',
+        );
+        for (final ver in ['ruby', 'sapphire', 'emerald', 'omega-ruby', 'alpha-sapphire']) {
+          gameVersionIds[ver] = knownVersionOrder[ver] ?? 999;
+          gameMap.putIfAbsent(ver, () => []).add(birchGift);
+        }
+        final silphGift = GameEncounter(
+          locationName: 'Saffron City (Silph Co. - Gift from Steven Stone)',
+          minLevel: 5,
+          maxLevel: 5,
+          method: 'Gift',
+          phase: 'Late Game',
+        );
+        for (final ver in ['heartgold', 'soulsilver']) {
+          gameVersionIds[ver] = knownVersionOrder[ver] ?? 999;
+          gameMap.putIfAbsent(ver, () => []).add(silphGift);
+        }
+        final indigoEnc = GameEncounter(
+          locationName: 'Terarium (Canyon Biome)',
+          minLevel: 59,
+          maxLevel: 67,
+          method: 'Overworld',
+          phase: 'Late Game',
+        );
+        gameVersionIds['scarlet'] = 40;
+        gameVersionIds['violet'] = 41;
+        gameMap.putIfAbsent('scarlet', () => []).add(indigoEnc);
+        gameMap.putIfAbsent('violet', () => []).add(indigoEnc);
+      }
+      // Bulbasaur line (1-3)
+      else if (pokemonId >= 1 && pokemonId <= 3) {
+        final indigoEnc = GameEncounter(
+          locationName: 'Terarium (Coastal Biome)',
+          minLevel: 59,
+          maxLevel: 67,
+          method: 'Overworld',
+          phase: 'Late Game',
+        );
+        gameVersionIds['scarlet'] = 40;
+        gameVersionIds['violet'] = 41;
+        gameMap.putIfAbsent('scarlet', () => []).add(indigoEnc);
+        gameMap.putIfAbsent('violet', () => []).add(indigoEnc);
+      }
+      // Charmander line (4-6)
+      else if (pokemonId >= 4 && pokemonId <= 6) {
+        final indigoEnc = GameEncounter(
+          locationName: 'Terarium (Savanna Biome)',
+          minLevel: 59,
+          maxLevel: 67,
+          method: 'Overworld',
+          phase: 'Late Game',
+        );
+        gameVersionIds['scarlet'] = 40;
+        gameVersionIds['violet'] = 41;
+        gameMap.putIfAbsent('scarlet', () => []).add(indigoEnc);
+        gameMap.putIfAbsent('violet', () => []).add(indigoEnc);
+      }
+      // Squirtle line (7-9)
+      else if (pokemonId >= 7 && pokemonId <= 9) {
+        final indigoEnc = GameEncounter(
+          locationName: 'Terarium (Canyon Biome)',
+          minLevel: 59,
+          maxLevel: 67,
+          method: 'Overworld',
+          phase: 'Late Game',
+        );
+        gameVersionIds['scarlet'] = 40;
+        gameVersionIds['violet'] = 41;
+        gameMap.putIfAbsent('scarlet', () => []).add(indigoEnc);
+        gameMap.putIfAbsent('violet', () => []).add(indigoEnc);
+      }
+      // Chikorita line (152-154)
+      else if (pokemonId >= 152 && pokemonId <= 154) {
+        final elmGift = GameEncounter(
+          locationName: 'New Bark Town (Starter Gift from Professor Elm)',
+          minLevel: 5,
+          maxLevel: 5,
+          method: 'Gift',
+          phase: 'Early Game',
+        );
+        for (final ver in ['gold', 'silver', 'crystal', 'heartgold', 'soulsilver']) {
+          gameVersionIds[ver] = knownVersionOrder[ver] ?? 999;
+          gameMap.putIfAbsent(ver, () => []).add(elmGift);
+        }
+        final indigoEnc = GameEncounter(
+          locationName: 'Terarium (Coastal Biome)',
+          minLevel: 59,
+          maxLevel: 67,
+          method: 'Overworld',
+          phase: 'Late Game',
+        );
+        gameVersionIds['scarlet'] = 40;
+        gameVersionIds['violet'] = 41;
+        gameMap.putIfAbsent('scarlet', () => []).add(indigoEnc);
+        gameMap.putIfAbsent('violet', () => []).add(indigoEnc);
+      }
+      // Cyndaquil line (155-157)
+      else if (pokemonId >= 155 && pokemonId <= 157) {
+        final elmGift = GameEncounter(
+          locationName: 'New Bark Town (Starter Gift from Professor Elm)',
+          minLevel: 5,
+          maxLevel: 5,
+          method: 'Gift',
+          phase: 'Early Game',
+        );
+        for (final ver in ['gold', 'silver', 'crystal', 'heartgold', 'soulsilver']) {
+          gameVersionIds[ver] = knownVersionOrder[ver] ?? 999;
+          gameMap.putIfAbsent(ver, () => []).add(elmGift);
+        }
+        gameVersionIds['legends-arceus'] = 39;
+        gameMap.putIfAbsent('legends-arceus', () => []).add(
+          GameEncounter(
+            locationName: 'Lake Verity / Space-Time Distortions',
+            minLevel: 5,
+            maxLevel: 65,
+            method: 'Overworld',
+            phase: 'Early Game',
+          ),
+        );
+        final indigoEnc = GameEncounter(
+          locationName: 'Terarium (Polar Biome)',
+          minLevel: 59,
+          maxLevel: 67,
+          method: 'Overworld',
+          phase: 'Late Game',
+        );
+        gameVersionIds['scarlet'] = 40;
+        gameVersionIds['violet'] = 41;
+        gameMap.putIfAbsent('scarlet', () => []).add(indigoEnc);
+        gameMap.putIfAbsent('violet', () => []).add(indigoEnc);
+      }
+      // Totodile line (158-160)
+      else if (pokemonId >= 158 && pokemonId <= 160) {
+        final elmGift = GameEncounter(
+          locationName: 'New Bark Town (Starter Gift from Professor Elm)',
+          minLevel: 5,
+          maxLevel: 5,
+          method: 'Gift',
+          phase: 'Early Game',
+        );
+        for (final ver in ['gold', 'silver', 'crystal', 'heartgold', 'soulsilver']) {
+          gameVersionIds[ver] = knownVersionOrder[ver] ?? 999;
+          gameMap.putIfAbsent(ver, () => []).add(elmGift);
+        }
+        final indigoEnc = GameEncounter(
+          locationName: 'Terarium (Savanna Biome)',
+          minLevel: 59,
+          maxLevel: 67,
+          method: 'Overworld',
+          phase: 'Late Game',
+        );
+        gameVersionIds['scarlet'] = 40;
+        gameVersionIds['violet'] = 41;
+        gameMap.putIfAbsent('scarlet', () => []).add(indigoEnc);
+        gameMap.putIfAbsent('violet', () => []).add(indigoEnc);
+      }
+      // Paldea starters (Sprigatito 906-908, Fuecoco 909-911, Quaxly 912-914)
+      else if (pokemonId >= 906 && pokemonId <= 914) {
+        final clavellGift = GameEncounter(
+          locationName: 'Cabo Poco (Starter Gift from Director Clavell)',
+          minLevel: 5,
+          maxLevel: 5,
+          method: 'Gift',
+          phase: 'Early Game',
+        );
+        gameVersionIds['scarlet'] = 40;
+        gameVersionIds['violet'] = 41;
+        gameMap.putIfAbsent('scarlet', () => []).add(clavellGift);
+        gameMap.putIfAbsent('violet', () => []).add(clavellGift);
+      }
     }
 
     // Sort game versions dynamically by release order
@@ -321,166 +606,20 @@ class ObtainabilityService {
     return sortedMap;
   }
 
-  /// Queries the specific PokéAPI location-area endpoint and calculates the progression level based on the walking/surfing encounters.
+  /// Offline stub preserved for backward compatibility.
   static Future<int?> fetchLocationAreaMaxLevel(
     String url,
     String gameVersion,
   ) async {
-    try {
-      final response = await http
-          .get(Uri.parse(url))
-          .timeout(const Duration(seconds: 5));
-      if (response.statusCode == 200) {
-        final decoded = jsonDecode(response.body) as Map<String, dynamic>;
-        final encounters = decoded['pokemon_encounters'] as List?;
-        if (encounters == null) return null;
-
-        int maxWalk = 0;
-        int maxSurf = 0;
-
-        final walkMethods = {'walk', 'dark-grass', 'seaweed', 'headbutt', 'rock-smash', 'grottos'};
-
-        for (final enc in encounters) {
-          final versionDetails = enc['version_details'] as List?;
-          if (versionDetails == null) continue;
-
-          for (final vd in versionDetails) {
-            final version = vd['version'];
-            if (version != null && version['name'] == gameVersion) {
-              final encounterDetails = vd['encounter_details'] as List?;
-              if (encounterDetails != null) {
-                for (final ed in encounterDetails) {
-                  final maxL = ed['max_level'] as int?;
-                  if (maxL == null) continue;
-
-                  final method = ed['method'];
-                  if (method != null) {
-                    final methodName = method['name'] as String?;
-                    if (methodName != null) {
-                      if (walkMethods.contains(methodName)) {
-                        if (maxL > maxWalk) maxWalk = maxL;
-                      } else if (methodName == 'surf') {
-                        if (maxL > maxSurf) maxSurf = maxL;
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-
-        if (maxWalk > 0) return maxWalk;
-        if (maxSurf > 0) return maxSurf;
-        return null;
-      }
-    } catch (_) {}
     return null;
   }
 
-  /// Resolves true phase levels for all low-level locations across all versions concurrently.
+  /// Resolves phases for encounters. Phases are already classified offline in parseEncounters.
   static Future<Map<String, List<GameEncounter>>> resolveAllPhases(
     Map<String, List<GameEncounter>> parsedMap,
     List<dynamic> rawJsonList,
   ) async {
-    final List<Future<void>> futures = [];
-
-    // Cache to prevent duplicate fetches of the same location area URL
-    final Map<String, String> locationUrls = {};
-    for (final rawItem in rawJsonList) {
-      final locArea = rawItem['location_area'];
-      if (locArea != null) {
-        final formattedName = formatGameName(locArea['name'] as String);
-        final url = locArea['url'] as String?;
-        if (url != null) {
-          locationUrls[formattedName] = url;
-        }
-      }
-    }
-
-    // Map to hold resolved max levels: { locationName: { gameVersion: maxLevel } }
-    final Map<String, Map<String, int>> resolvedMaxLevels = {};
-
-    for (final gameVersion in parsedMap.keys) {
-      final encounters = parsedMap[gameVersion]!;
-      for (final enc in encounters) {
-        if (enc.minLevel <= 20) {
-          final url = locationUrls[enc.locationName];
-          if (url != null) {
-            futures.add(
-              fetchLocationAreaMaxLevel(url, gameVersion).then((maxL) {
-                if (maxL != null) {
-                  resolvedMaxLevels.putIfAbsent(
-                        enc.locationName,
-                        () => {},
-                      )[gameVersion] =
-                      maxL;
-                }
-              }),
-            );
-          }
-        }
-      }
-    }
-
-    if (futures.isNotEmpty) {
-      await Future.wait(
-        futures,
-      ).timeout(const Duration(seconds: 6), onTimeout: () => []);
-    }
-
-    // Build the final map with updated phases
-    final Map<String, List<GameEncounter>> updatedMap = {};
-
-    for (final gameVersion in parsedMap.keys) {
-      final encounters = parsedMap[gameVersion]!;
-      final List<GameEncounter> updatedList = [];
-
-      for (final enc in encounters) {
-        final locMaxLevel = resolvedMaxLevels[enc.locationName]?[gameVersion];
-
-        // Map location level to a stage
-        String locationStage = 'Early Game';
-        if (locMaxLevel != null) {
-          if (locMaxLevel <= 20) {
-            locationStage = 'Early Game';
-          } else if (locMaxLevel <= 40) {
-            locationStage = 'Mid Game';
-          } else {
-            locationStage = 'Late Game';
-          }
-        }
-
-        // Map encounter level to a stage
-        String encounterStage = 'Early Game';
-        if (enc.minLevel <= 20) {
-          encounterStage = 'Early Game';
-        } else if (enc.minLevel <= 40) {
-          encounterStage = 'Mid Game';
-        } else {
-          encounterStage = 'Late Game';
-        }
-
-        // Final phase is the higher of locationStage and encounterStage
-        final phaseOrder = {'Early Game': 1, 'Mid Game': 2, 'Late Game': 3};
-        final locationVal = phaseOrder[locationStage] ?? 1;
-        final encounterVal = phaseOrder[encounterStage] ?? 1;
-        final finalPhase = locationVal > encounterVal ? locationStage : encounterStage;
-
-        updatedList.add(
-          GameEncounter(
-            locationName: enc.locationName,
-            minLevel: enc.minLevel,
-            maxLevel: enc.maxLevel,
-            method: enc.method,
-            phase: finalPhase,
-          ),
-        );
-      }
-      updatedMap[gameVersion] = updatedList;
-    }
-
-    return updatedMap;
+    return parsedMap;
   }
 
   /// Formats snake-case or kebab-case strings to clean Title Case.

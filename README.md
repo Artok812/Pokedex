@@ -102,7 +102,7 @@ To build a standalone release `.apk` for installation on Android devices:
   ```
 
 Locate the output file at:
-`d:\pokedex-app\build\app\outputs\flutter-apk\app-release.apk`
+`d:\pokedex-app\build\app\outputs\flutter-apk\pokedex.apk`
 
 ---
 

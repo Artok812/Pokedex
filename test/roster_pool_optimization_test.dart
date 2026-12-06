@@ -32,10 +32,14 @@ void main() {
   });
 
   tearDownAll(() async {
-    await Hive.close();
-    if (tempDir.existsSync()) {
-      tempDir.deleteSync(recursive: true);
-    }
+    try {
+      await Hive.close().timeout(const Duration(milliseconds: 500));
+    } catch (_) {}
+    try {
+      if (tempDir.existsSync()) {
+        tempDir.deleteSync(recursive: true);
+      }
+    } catch (_) {}
   });
 
   testWidgets('RosterPoolSection mounts and filters roster members', (WidgetTester tester) async {

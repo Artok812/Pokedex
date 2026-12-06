@@ -223,8 +223,11 @@ class _LocationScreenState extends State<LocationScreen> {
           const SizedBox(width: 8),
         ],
       ),
-      body: Stack(
-        children: [
+      body: SafeArea(
+        top: false,
+        bottom: true,
+        child: Stack(
+          children: [
           Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: 16.0,
@@ -480,6 +483,7 @@ class _LocationScreenState extends State<LocationScreen> {
               ),
             ),
         ],
+        ),
       ),
     );
   }

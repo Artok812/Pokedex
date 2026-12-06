@@ -32,6 +32,17 @@ class _PokedexScreenState extends State<PokedexScreen> {
     });
   }
 
+  void _openPokemonFromSearch(PokemonProvider provider, PokemonListItem selection) {
+    _autocompleteFocusNode?.unfocus();
+    provider.selectPokemon(selection.id, selection.name, FilterScope.pokedex);
+    Navigator.push(
+      context,
+      CupertinoPageRoute(
+        builder: (_) => PokemonDetailScreen(initialPokemonId: selection.id),
+      ),
+    );
+  }
+
   @override
   void dispose() {
     _scrollController.dispose();
@@ -267,13 +278,7 @@ class _PokedexScreenState extends State<PokedexScreen> {
                                     },
                                     displayStringForOption: (PokemonListItem option) => option.displayName,
                                     onSelected: (PokemonListItem selection) {
-                                      provider.selectPokemon(selection.id, selection.name, FilterScope.pokedex);
-                                      Navigator.push(
-                                        context,
-                                        CupertinoPageRoute(
-                                          builder: (_) => PokemonDetailScreen(initialPokemonId: selection.id),
-                                        ),
-                                      );
+                                      _openPokemonFromSearch(provider, selection);
                                     },
                                     fieldViewBuilder: (context, controller, focusNode, onEditingComplete) {
                                       _autocompleteController = controller;
@@ -286,14 +291,18 @@ class _PokedexScreenState extends State<PokedexScreen> {
                                           hintText: 'Search by name...',
                                           hintStyle: TextStyle(color: Colors.grey[600]),
                                           prefixIcon: Icon(Icons.search_rounded, color: Colors.grey[500]),
-                                          suffixIcon: controller.text.isNotEmpty
-                                              ? IconButton(
-                                                  icon: const Icon(Icons.clear, color: Colors.grey),
-                                                  onPressed: () {
-                                                    controller.clear();
-                                                  },
-                                                )
-                                              : null,
+                                          suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                                            valueListenable: controller,
+                                            builder: (context, value, _) {
+                                              if (value.text.isEmpty) return const SizedBox.shrink();
+                                              return IconButton(
+                                                icon: const Icon(Icons.clear, color: Colors.grey),
+                                                onPressed: () {
+                                                  controller.clear();
+                                                },
+                                              );
+                                            },
+                                          ),
                                           border: InputBorder.none,
                                           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                                         ),
@@ -303,18 +312,21 @@ class _PokedexScreenState extends State<PokedexScreen> {
                                     optionsViewBuilder: (context, onSelected, options) {
                                       return Align(
                                         alignment: Alignment.topLeft,
-                                        child: Material(
-                                          color: Colors.transparent,
-                                          child: Container(
-                                            width: MediaQuery.of(context).size.width - 40,
-                                            margin: const EdgeInsets.only(top: 8),
-                                            decoration: BoxDecoration(
-                                              color: AppColors.surface,
+                                        child: Container(
+                                          width: MediaQuery.of(context).size.width - 40,
+                                          margin: const EdgeInsets.only(top: 8),
+                                          constraints: const BoxConstraints(maxHeight: 250),
+                                          decoration: BoxDecoration(
+                                            borderRadius: BorderRadius.circular(12),
+                                            boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 10, offset: Offset(0, 4))],
+                                          ),
+                                          child: Material(
+                                            color: AppColors.surface,
+                                            shape: RoundedRectangleBorder(
                                               borderRadius: BorderRadius.circular(12),
-                                              border: Border.all(color: Colors.grey[800]!),
-                                              boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 10, offset: Offset(0, 4))],
+                                              side: BorderSide(color: Colors.grey[800]!),
                                             ),
-                                            constraints: const BoxConstraints(maxHeight: 250),
+                                            clipBehavior: Clip.antiAlias,
                                             child: ListView.builder(
                                               padding: EdgeInsets.zero,
                                               itemCount: options.length,
@@ -329,7 +341,9 @@ class _PokedexScreenState extends State<PokedexScreen> {
                                                   title: Text(option.displayName, style: const TextStyle(color: Colors.white)),
                                                   subtitle: Text(option.pokedexNumber, style: TextStyle(color: Colors.grey[500], fontSize: 11)),
                                                   onTap: () {
-                                                    onSelected(option);
+                                                    // Open directly instead of Autocomplete's internal _select so
+                                                    // re-selecting any searched Pokemon never gets ignored.
+                                                    _openPokemonFromSearch(provider, option);
                                                   },
                                                 );
                                               },

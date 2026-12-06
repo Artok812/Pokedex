@@ -1,5 +1,3 @@
-import 'dart:convert';
-import 'package:http/http.dart' as http;
 import 'logger_service.dart';
 import 'obtainability_service.dart';
 
@@ -80,27 +78,22 @@ class LocationService {
     return null;
   }
 
-  /// Fetches all locations in a region from PokéAPI, with local memory caching.
+  /// Fetches all locations in a region, with local memory caching.
   static Future<List<String>> fetchLocationsForRegion(String regionName) async {
     if (_regionLocationsCache.containsKey(regionName)) {
       return _regionLocationsCache[regionName]!;
     }
     try {
-      final response = await http
-          .get(Uri.parse('https://pokeapi.co/api/v2/region/$regionName'))
-          .timeout(const Duration(seconds: 10));
-      if (response.statusCode == 200) {
-        final decoded = jsonDecode(response.body) as Map<String, dynamic>;
-        final locations = decoded['locations'] as List?;
-        if (locations != null) {
-          final list = locations.map((loc) => loc['name'] as String).toList();
-          list.sort();
-          _regionLocationsCache[regionName] = list;
-          return list;
-        }
+      final db = await ObtainabilityService.ensureLoaded();
+      final regions = db['regions'] as Map<String, dynamic>?;
+      if (regions != null && regions.containsKey(regionName)) {
+        final list = (regions[regionName] as List).cast<String>().toList();
+        list.sort();
+        _regionLocationsCache[regionName] = list;
+        return list;
       }
     } catch (e, stackTrace) {
-      LoggerService.error('Failed to fetch locations for region $regionName', e, stackTrace);
+      LoggerService.error('Failed to get offline locations for region $regionName', e, stackTrace);
     }
     return [];
   }
@@ -111,31 +104,28 @@ class LocationService {
       return _allSearchLocationsCache!;
     }
     if (_isPreloadingSearchIndex) {
-      // Return empty or wait briefly, but usually safe to let parallel callers trigger concurrently
+      return [];
     }
     _isPreloadingSearchIndex = true;
     final List<SearchResultLocation> list = [];
-    final List<Future<void>> futures = [];
-
-    for (final region in regionToVersions.keys) {
-      futures.add(
-        fetchLocationsForRegion(region).then((locations) {
-          for (final locName in locations) {
-            final versions = regionToVersions[region] ?? [];
-            for (final ver in versions) {
-              list.add(SearchResultLocation(
-                locationName: locName,
-                gameVersion: ver,
-                region: region,
-              ));
-            }
-          }
-        }),
-      );
-    }
 
     try {
-      await Future.wait(futures).timeout(const Duration(seconds: 12));
+      final db = await ObtainabilityService.ensureLoaded();
+      final regions = db['regions'] as Map<String, dynamic>? ?? {};
+
+      for (final region in regionToVersions.keys) {
+        final locations = (regions[region] as List?)?.cast<String>() ?? [];
+        final versions = regionToVersions[region] ?? [];
+        for (final locName in locations) {
+          for (final ver in versions) {
+            list.add(SearchResultLocation(
+              locationName: locName,
+              gameVersion: ver,
+              region: region,
+            ));
+          }
+        }
+      }
       _allSearchLocationsCache = list;
     } catch (e, stackTrace) {
       LoggerService.error('Failed to preload search index', e, stackTrace);
@@ -156,198 +146,55 @@ class LocationService {
       return _encounterCache[cacheKey]!;
     }
 
-    final List<LocationEncounter> encountersList = [];
     try {
-      // 1. Fetch location details to get areas
-      final response = await http
-          .get(Uri.parse('https://pokeapi.co/api/v2/location/$locationName'))
-          .timeout(const Duration(seconds: 10));
-      if (response.statusCode != 200) return [];
+      final db = await ObtainabilityService.ensureLoaded();
+      final locEncMap = db['location_encounters'] as Map<String, dynamic>?;
+      if (locEncMap == null) return [];
 
-      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
-      final areas = decoded['areas'] as List?;
-      if (areas == null || areas.isEmpty) return [];
+      final normKey = locationName.toLowerCase().replaceAll(' ', '-').replaceAll('\'', '');
+      final candidateKeys = [
+        locationName,
+        normKey,
+        '$normKey-area',
+        if (normKey.endsWith('-area')) normKey.substring(0, normKey.length - 5),
+      ];
 
-      // 2. Fetch all location-areas in parallel
-      final List<Future<void>> futures = [];
-      for (final area in areas) {
-        final url = area['url'] as String;
-        futures.add(
-          http.get(Uri.parse(url)).timeout(const Duration(seconds: 10)).then((res) {
-            if (res.statusCode == 200) {
-              final areaDecoded = jsonDecode(res.body) as Map<String, dynamic>;
-              final pokeEncounters = areaDecoded['pokemon_encounters'] as List?;
-              if (pokeEncounters == null) return;
-
-              // Calculate walking/surfing max levels for this area to define the location's stage
-              int maxWalk = 0;
-              int maxSurf = 0;
-              final walkMethods = {'walk', 'dark-grass', 'seaweed', 'headbutt', 'rock-smash', 'grottos'};
-
-              for (final enc in pokeEncounters) {
-                final versionDetails = enc['version_details'] as List?;
-                if (versionDetails == null) continue;
-
-                for (final vd in versionDetails) {
-                  final version = vd['version'];
-                  if (version != null && version['name'] == gameVersion) {
-                    final encounterDetails = vd['encounter_details'] as List?;
-                    if (encounterDetails != null) {
-                      for (final ed in encounterDetails) {
-                        final maxL = ed['max_level'] as int?;
-                        if (maxL == null) continue;
-
-                        final method = ed['method'];
-                        if (method != null) {
-                          final methodName = method['name'] as String?;
-                          if (methodName != null) {
-                            if (walkMethods.contains(methodName)) {
-                              if (maxL > maxWalk) maxWalk = maxL;
-                            } else if (methodName == 'surf') {
-                              if (maxL > maxSurf) maxSurf = maxL;
-                            }
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-
-              // Determine locationStage based on walking or surfing levels
-              String locationStage = 'Early Game';
-              final effectiveLocLevel = maxWalk > 0 ? maxWalk : maxSurf;
-              if (effectiveLocLevel > 0) {
-                if (effectiveLocLevel <= 20) {
-                  locationStage = 'Early Game';
-                } else if (effectiveLocLevel <= 40) {
-                  locationStage = 'Mid Game';
-                } else {
-                  locationStage = 'Late Game';
-                }
-              }
-
-              // Map to group encounters: { "${pokemonId}_${methodName}": LocationEncounter }
-              final Map<String, LocationEncounter> grouped = {};
-
-              // Extract matching Pokémon details
-              for (final enc in pokeEncounters) {
-                final pokemon = enc['pokemon'];
-                final pokemonName = pokemon['name'] as String;
-                final pokemonUrl = pokemon['url'] as String;
-                
-                final urlSegments = pokemonUrl.split('/').where((s) => s.isNotEmpty).toList();
-                final pokemonId = int.tryParse(urlSegments.last) ?? 0;
-                if (pokemonId == 0) continue;
-
-                final versionDetails = enc['version_details'] as List?;
-                if (versionDetails == null) continue;
-
-                for (final vd in versionDetails) {
-                  final version = vd['version'];
-                  if (version != null && version['name'] == gameVersion) {
-                    final encounterDetails = vd['encounter_details'] as List?;
-                    if (encounterDetails != null) {
-                      for (final ed in encounterDetails) {
-                        final minLevel = ed['min_level'] as int;
-                        final maxLevel = ed['max_level'] as int;
-                        final methodInfo = ed['method'];
-                        final methodName = ObtainabilityService.formatGameName(methodInfo['name'] as String);
-
-                        // Determine encounter's own stage based on its level
-                        String encounterStage = 'Early Game';
-                        if (minLevel <= 20) {
-                          encounterStage = 'Early Game';
-                        } else if (minLevel <= 40) {
-                          encounterStage = 'Mid Game';
-                        } else {
-                          encounterStage = 'Late Game';
-                        }
-
-                        // Final phase is the higher of locationStage and encounterStage
-                        final phaseOrder = {'Early Game': 1, 'Mid Game': 2, 'Late Game': 3};
-                        final locationVal = phaseOrder[locationStage] ?? 1;
-                        final encounterVal = phaseOrder[encounterStage] ?? 1;
-                        final finalPhase = locationVal > encounterVal ? locationStage : encounterStage;
-
-                        final groupKey = '${pokemonId}_$methodName';
-                        if (grouped.containsKey(groupKey)) {
-                          final existing = grouped[groupKey]!;
-                          final newMin = minLevel < existing.minLevel ? minLevel : existing.minLevel;
-                          final newMax = maxLevel > existing.maxLevel ? maxLevel : existing.maxLevel;
-                          
-                          // Merge phase (take the higher stage)
-                          final existingVal = phaseOrder[existing.phase] ?? 1;
-                          final newVal = phaseOrder[finalPhase] ?? 1;
-                          final mergedPhase = existingVal > newVal ? existing.phase : finalPhase;
-
-                          grouped[groupKey] = LocationEncounter(
-                            pokemonId: pokemonId,
-                            pokemonName: pokemonName,
-                            minLevel: newMin,
-                            maxLevel: newMax,
-                            method: methodName,
-                            phase: mergedPhase,
-                          );
-                        } else {
-                          grouped[groupKey] = LocationEncounter(
-                            pokemonId: pokemonId,
-                            pokemonName: pokemonName,
-                            minLevel: minLevel,
-                            maxLevel: maxLevel,
-                            method: methodName,
-                            phase: finalPhase,
-                          );
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-
-              // Add grouped encounters of this area to the main list
-              encountersList.addAll(grouped.values);
-            }
-          })
-        );
-      }
-
-      await Future.wait(futures);
-      
-      // Since same Pokémon and method might exist in multiple areas of the same location,
-      // we do a final merge on the entire encountersList as well!
-      final Map<String, LocationEncounter> finalGrouped = {};
-      final phaseOrder = {'Early Game': 1, 'Mid Game': 2, 'Late Game': 3};
-      for (final enc in encountersList) {
-        final key = '${enc.pokemonId}_${enc.method}';
-        if (finalGrouped.containsKey(key)) {
-          final existing = finalGrouped[key]!;
-          final newMin = enc.minLevel < existing.minLevel ? enc.minLevel : existing.minLevel;
-          final newMax = enc.maxLevel > existing.maxLevel ? enc.maxLevel : existing.maxLevel;
-          final existingVal = phaseOrder[existing.phase] ?? 1;
-          final newVal = phaseOrder[enc.phase] ?? 1;
-          final mergedPhase = existingVal > newVal ? existing.phase : enc.phase;
-
-          finalGrouped[key] = LocationEncounter(
-            pokemonId: enc.pokemonId,
-            pokemonName: enc.pokemonName,
-            minLevel: newMin,
-            maxLevel: newMax,
-            method: enc.method,
-            phase: mergedPhase,
-          );
-        } else {
-          finalGrouped[key] = enc;
+      Map<String, dynamic>? versionMap;
+      for (final k in candidateKeys) {
+        if (locEncMap.containsKey(k)) {
+          versionMap = locEncMap[k] as Map<String, dynamic>?;
+          break;
         }
       }
 
-      final mergedList = finalGrouped.values.toList();
+      if (versionMap == null) {
+        for (final entry in locEncMap.entries) {
+          if (entry.key.toLowerCase() == normKey || entry.key.toLowerCase().contains(normKey)) {
+            versionMap = entry.value as Map<String, dynamic>?;
+            break;
+          }
+        }
+      }
 
-      // Sort Pokémon by ID
-      mergedList.sort((a, b) => a.pokemonId.compareTo(b.pokemonId));
+      if (versionMap == null) return [];
 
-      _encounterCache[cacheKey] = mergedList;
-      return mergedList;
+      final encList = versionMap[gameVersion] as List? ?? [];
+      final List<LocationEncounter> encountersList = [];
+
+      for (final enc in encList) {
+        encountersList.add(LocationEncounter(
+          pokemonId: enc['id'] as int,
+          pokemonName: enc['name'] as String,
+          minLevel: enc['min'] as int,
+          maxLevel: enc['max'] as int,
+          method: enc['method'] as String,
+          phase: enc['phase'] as String? ?? 'Mid Game',
+        ));
+      }
+
+      encountersList.sort((a, b) => a.pokemonId.compareTo(b.pokemonId));
+      _encounterCache[cacheKey] = encountersList;
+      return encountersList;
     } catch (e, stackTrace) {
       LoggerService.error('Failed to fetch encounters for location $locationName', e, stackTrace);
     }

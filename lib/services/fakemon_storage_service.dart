@@ -56,6 +56,7 @@ class FakemonStorageService {
   }
 
   static Pokemon? getFakemon(int id) {
+    if (!Hive.isBoxOpen(_fakemonBox)) return null;
     final box = Hive.box<String>(_fakemonBox);
     final data = box.get(id.toString());
     if (data != null) {
@@ -69,6 +70,7 @@ class FakemonStorageService {
   }
 
   static List<Pokemon> loadAllFakemon() {
+    if (!Hive.isBoxOpen(_fakemonBox)) return [];
     final box = Hive.box<String>(_fakemonBox);
     final List<Pokemon> list = [];
     for (final key in box.keys) {
@@ -131,6 +133,7 @@ class FakemonStorageService {
   }
 
   static Map<String, dynamic>? getCustomMove(String name) {
+    if (!Hive.isBoxOpen(_customMovesBox)) return null;
     final box = Hive.box<String>(_customMovesBox);
     final data = box.get(name.toLowerCase().trim());
     if (data != null) {
@@ -140,6 +143,7 @@ class FakemonStorageService {
   }
 
   static List<Map<String, dynamic>> loadAllCustomMoves() {
+    if (!Hive.isBoxOpen(_customMovesBox)) return [];
     final box = Hive.box<String>(_customMovesBox);
     final List<Map<String, dynamic>> list = [];
     for (final key in box.keys) {
@@ -159,6 +163,7 @@ class FakemonStorageService {
   }
 
   static Map<String, dynamic>? getCustomAbility(String name) {
+    if (!Hive.isBoxOpen(_customAbilitiesBox)) return null;
     final box = Hive.box<String>(_customAbilitiesBox);
     final data = box.get(name.toLowerCase().trim());
     if (data != null) {
@@ -168,6 +173,7 @@ class FakemonStorageService {
   }
 
   static List<Map<String, dynamic>> loadAllCustomAbilities() {
+    if (!Hive.isBoxOpen(_customAbilitiesBox)) return [];
     final box = Hive.box<String>(_customAbilitiesBox);
     final List<Map<String, dynamic>> list = [];
     for (final key in box.keys) {

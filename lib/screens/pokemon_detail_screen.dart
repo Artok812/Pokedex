@@ -76,7 +76,7 @@ class _PokemonDetailScreenState extends State<PokemonDetailScreen> {
         title: Consumer<PokemonProvider>(
           builder: (context, provider, child) {
             String name = '';
-            if (_isSelectionInitialized && provider.selectedPokemonId == widget.initialPokemonId) {
+            if (_isSelectionInitialized && provider.selectedPokemonId != null) {
               name = provider.selectedPokemonName ?? '';
             } else {
               PokemonListItem? listItem;
@@ -123,7 +123,10 @@ class _PokemonDetailScreenState extends State<PokemonDetailScreen> {
           ),
         ],
       ),
-      body: Consumer<PokemonProvider>(
+      body: SafeArea(
+        top: false,
+        bottom: true,
+        child: Consumer<PokemonProvider>(
         builder: (context, provider, child) {
           final id = _isSelectionInitialized
               ? (provider.selectedPokemonId ?? widget.initialPokemonId)
@@ -236,6 +239,7 @@ class _PokemonDetailScreenState extends State<PokemonDetailScreen> {
             ],
           );
         },
+        ),
       ),
     );
   }

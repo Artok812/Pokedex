@@ -51,6 +51,17 @@ class _ComparisonScreenState extends State<ComparisonScreen> {
     });
 
     try {
+      if (pokemonId < 0) {
+        final fakemon = FakemonStorageService.getFakemon(pokemonId);
+        if (fakemon != null) {
+          setState(() {
+            _selectedPokemon[slotIndex] = fakemon;
+            _loading[slotIndex] = false;
+          });
+          return;
+        }
+      }
+
       // 1. Try to load from database cache instantly
       final cachedJson = await PokeApiService.getCachedPokemonJson(pokemonId.toString());
       if (cachedJson != null) {
@@ -175,6 +186,15 @@ class _ComparisonScreenState extends State<ComparisonScreen> {
                       ),
                       const SizedBox(height: 16),
                       // Results List
+                      // =========================================================================
+                      // ARCHITECTURAL DECISION: Cross-Comparison of Official & Fakemon
+                      // -------------------------------------------------------------------------
+                      // While user-created Imagination Island creations are kept isolated from
+                      // official Pokédex evolution chains and alternate forms, the Comparison
+                      // Screen is explicitly designed to support head-to-head stat, typing, and
+                      // move comparisons between official Pokémon and custom creations.
+                      // Both official and custom Pokémon are queried and displayed in this picker.
+                      // =========================================================================
                       Expanded(
                         child: FutureBuilder<List<PokemonListItem>>(
                           future: () async {

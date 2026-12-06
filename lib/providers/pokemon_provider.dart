@@ -436,12 +436,13 @@ class PokemonProvider with ChangeNotifier {
 
     if (lowerQuery.isNotEmpty) {
       final cleanQuery = lowerQuery.replaceAll('#', '').trim();
+      final queryId = int.tryParse(cleanQuery);
       currentList = currentList.where((p) {
-        final matchesName = p.name.toLowerCase().contains(lowerQuery);
-        final matchesId = p.id.toString() == cleanQuery || 
-                          PokeApiService.getSpeciesIdForVariety(p.id).toString() == cleanQuery ||
-                          PokeApiService.getSpeciesIdForVariety(p.id).toString().padLeft(3, '0') == cleanQuery;
-        return matchesName || matchesId;
+        if (p.name.toLowerCase().contains(lowerQuery)) return true;
+        if (queryId != null) {
+          return p.id == queryId || PokeApiService.getSpeciesIdForVariety(p.id) == queryId;
+        }
+        return false;
       }).toList();
       
       // Update derived types based on first search result
@@ -511,13 +512,14 @@ class PokemonProvider with ChangeNotifier {
     }
     final lowerQuery = query.toLowerCase();
     final cleanQuery = lowerQuery.replaceAll('#', '').trim();
+    final queryId = int.tryParse(cleanQuery);
     return _allPokemonList
         .where((p) {
-          final matchesName = p.name.toLowerCase().contains(lowerQuery);
-          final matchesId = p.id.toString() == cleanQuery || 
-                            PokeApiService.getSpeciesIdForVariety(p.id).toString() == cleanQuery ||
-                            PokeApiService.getSpeciesIdForVariety(p.id).toString().padLeft(3, '0') == cleanQuery;
-          return matchesName || matchesId;
+          if (p.name.toLowerCase().contains(lowerQuery)) return true;
+          if (queryId != null) {
+            return p.id == queryId || PokeApiService.getSpeciesIdForVariety(p.id) == queryId;
+          }
+          return false;
         })
         .take(50)
         .toList();

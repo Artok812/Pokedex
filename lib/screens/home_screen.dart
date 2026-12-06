@@ -11,7 +11,7 @@ import 'roster_screen.dart';
 import 'comparison_screen.dart';
 import 'fakemon_island_screen.dart';
 import 'backup_screen.dart';
-import '../services/update_service.dart';
+import 'maps_screen.dart';
 import '../providers/pokemon_provider.dart';
 import '../services/poke_api_service.dart';
 import '../utils/app_colors.dart';
@@ -29,7 +29,6 @@ class HomeScreen extends StatefulWidget {
 
 class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _currentIndex = 0;
-  late UpdateService _updateService;
   late List<bool> _activated;
 
   static const List<String> _pokemonTypes = [
@@ -48,6 +47,7 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     const NaturesScreen(),
     const ComparisonScreen(),
     FakemonIslandScreen(isActive: _currentIndex == 8),
+    const MapsScreen(),
   ];
 
   void _selectRandomTypes() {
@@ -77,8 +77,6 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     HomeScreen.activeState = this;
     _activated = List.generate(_screens.length, (index) => index == 0);
     WidgetsBinding.instance.addObserver(this);
-    _updateService = context.read<UpdateService>();
-    _updateService.addListener(_onUpdateStatusChanged);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _selectRandomTypes();
@@ -91,7 +89,6 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       HomeScreen.activeState = null;
     }
     WidgetsBinding.instance.removeObserver(this);
-    _updateService.removeListener(_onUpdateStatusChanged);
     super.dispose();
   }
 
@@ -100,23 +97,6 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive) {
       PokeApiService.flushDb();
-    }
-  }
-
-  void _onUpdateStatusChanged() {
-    if (!_updateService.isUpdating &&
-        _updateService.progress == 1.0 &&
-        _updateService.error == null) {
-      if (mounted) {
-        context.read<PokemonProvider>().refresh();
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Database update complete! Pokémon list reloaded.'),
-            backgroundColor: AppColors.primary,
-            duration: Duration(seconds: 4),
-          ),
-        );
-      }
     }
   }
 
@@ -217,6 +197,11 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 title: 'Natures',
                 index: 6,
               ),
+              _buildDrawerItem(
+                icon: Icons.map_rounded,
+                title: 'Region Maps',
+                index: 9,
+              ),
               ListTile(
                 leading: Icon(Icons.backup_rounded, color: Colors.grey[500]),
                 title: const Text(
@@ -245,53 +230,6 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       _selectRandomTypes();
                     }
                   }
-                },
-              ),
-              const Divider(color: Colors.white24),
-              Consumer<UpdateService>(
-                builder: (context, updateService, _) {
-                  return ListTile(
-                    leading: const Icon(
-                      Icons.sync_rounded,
-                      color: Colors.blueAccent,
-                    ),
-                    title: const Text(
-                      'Update Database',
-                      style: TextStyle(color: Colors.white),
-                    ),
-                    subtitle:
-                        updateService.isUpdating
-                            ? Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const SizedBox(height: 4),
-                                LinearProgressIndicator(
-                                  value: updateService.progress,
-                                  backgroundColor: Colors.grey[800],
-                                  valueColor:
-                                      const AlwaysStoppedAnimation<Color>(
-                                        Colors.blueAccent,
-                                      ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  '${(updateService.progress * 100).toStringAsFixed(0)}% Complete',
-                                  style: const TextStyle(
-                                    color: Colors.grey,
-                                    fontSize: 11,
-                                  ),
-                                ),
-                              ],
-                            )
-                            : null,
-                    onTap: () {
-                      Navigator.pop(context);
-                      if (!updateService.isUpdating) {
-                        updateService.startUpdate();
-                      }
-                      _showUpdateDialog();
-                    },
-                  );
                 },
               ),
             ],
@@ -343,74 +281,6 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         });
         Navigator.pop(context); // Close the drawer
       },
-    );
-  }
-
-  void _showUpdateDialog() {
-    showDialog(
-      context: context,
-      barrierDismissible: false, // User cannot tap outside to close it
-      builder: (context) {
-        return const _UpdateDialog();
-      },
-    );
-  }
-}
-
-class _UpdateDialog extends StatelessWidget {
-  const _UpdateDialog();
-
-  @override
-  Widget build(BuildContext context) {
-    final updateService = context.watch<UpdateService>();
-
-    return PopScope(
-      canPop:
-          !updateService
-              .isUpdating, // User cannot use back gesture/back button to close while updating
-      child: AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text(
-          'Updating Database',
-          style: TextStyle(color: Colors.white),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (updateService.error != null)
-              Text(
-                'Error: ${updateService.error}',
-                style: const TextStyle(color: Colors.redAccent),
-              )
-            else ...[
-              Text(
-                updateService.status,
-                style: const TextStyle(color: Colors.white70),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 16),
-              LinearProgressIndicator(
-                value: updateService.progress,
-                backgroundColor: Colors.grey[800],
-                valueColor: const AlwaysStoppedAnimation<Color>(
-                  Colors.blueAccent,
-                ),
-              ),
-            ],
-          ],
-        ),
-        actions: [
-          if (!updateService.isUpdating)
-            TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-                updateService.resetState();
-              },
-              child: const Text('Close'),
-            ),
-        ],
-      ),
     );
   }
 }

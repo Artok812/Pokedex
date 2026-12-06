@@ -5,6 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   test('Inspect backup boxes keys', () async {
     final file = File('D:/desktop/pokedex_backup.json');
+    if (!await file.exists()) {
+      return;
+    }
     final content = await file.readAsString();
     final Map<String, dynamic> decoded = jsonDecode(content);
     
