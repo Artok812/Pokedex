@@ -147,6 +147,7 @@ Pokemon makeCustom({
   required String name,
   String? relType,
   String? relTarget,
+  String? variantOf,
   String? evolvesFrom,
   String? evolvesFromMethod,
   String? evolvesTo,
@@ -170,6 +171,7 @@ Pokemon makeCustom({
     customRelationType: relType,
     customRelationTarget: relTarget,
     customRelationMethod: evolvesFromMethod,
+    customVariantOf: variantOf,
     customEvolvesFrom: evolvesFrom,
     customEvolvesFromMethod: evolvesFromMethod,
     customEvolvesTo: evolvesTo,
@@ -242,6 +244,32 @@ void main() {
       evolvesFrom: 'Galarian Weezing',
       evolvesFromMethod: 'Factory Coal',
     ));
+
+    // Case 5: Regional Variant of official Eevee (-8) — must NOT be treated as an evolution
+    await FakemonStorageService.saveFakemon(makeCustom(
+      id: -8,
+      name: 'Alolan Eevee',
+      relType: 'variant',
+      relTarget: 'Eevee',
+      variantOf: 'Eevee',
+    ));
+
+    // Case 6: Regional Variant of custom Alpha (-9) with its own custom evolution (-10)
+    await FakemonStorageService.saveFakemon(makeCustom(
+      id: -9,
+      name: 'Galarian Alpha',
+      relType: 'variant',
+      relTarget: 'Alpha',
+      variantOf: 'Alpha',
+    ));
+    await FakemonStorageService.saveFakemon(makeCustom(
+      id: -10,
+      name: 'Galarian Beta',
+      relType: 'evolution',
+      relTarget: 'Galarian Alpha',
+      evolvesFrom: 'Galarian Alpha',
+      evolvesFromMethod: 'Lvl 20',
+    ));
   });
 
   tearDownAll(() async {
@@ -273,6 +301,20 @@ void main() {
       expect(hasGraph, isTrue, reason: 'Fakemon $id must display InteractiveEvolutionGraph');
       expect(hasTitle, isTrue, reason: 'Fakemon $id must display Evolutionary Line header');
 
+      if (id == -4) {
+        final graph = tester.widget<InteractiveEvolutionGraph>(find.byType(InteractiveEvolutionGraph));
+        bool containsId(EvolutionNode n, int targetId) {
+          if (n.pokemon.id == targetId) return true;
+          return n.evolvesTo.any((c) => containsId(c, targetId));
+        }
+        expect(containsId(graph.rootNode, -8), isFalse, reason: 'Regional variant Alolan Eevee must not appear in Eevee evo graph');
+      }
+
+      if (id == -1) {
+        final graph = tester.widget<InteractiveEvolutionGraph>(find.byType(InteractiveEvolutionGraph));
+        expect(graph.rootNode.evolvesTo.any((n) => n.pokemon.id == -9), isFalse, reason: 'Regional variant Galarian Alpha must not appear as evolution of Alpha');
+      }
+
       if (id == -7) {
         final graph = tester.widget<InteractiveEvolutionGraph>(find.byType(InteractiveEvolutionGraph));
         final koffing = graph.rootNode;
@@ -284,5 +326,53 @@ void main() {
         expect(galarianWeezing.evolvesTo.first.pokemon.id, -7);
       }
     }
+  });
+
+  testWidgets('Regional variants appear in Alternate Forms and not as evolutions', (tester) async {
+    final provider = PokemonProvider(FakePokeApiService());
+    await provider.loadInitial();
+
+    // Standalone regional variant of Eevee (-8): no evo graph, shows Alternate & Related Forms
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: provider,
+        child: const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: PokemonDetailInline(key: ValueKey(-8), pokemonId: -8),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.byType(InteractiveEvolutionGraph), findsNothing);
+    expect(find.text('Evolutionary Line'), findsNothing);
+    expect(find.text('Alternate & Related Forms'), findsOneWidget);
+    expect(find.text('Eevee'), findsOneWidget);
+
+    // Regional variant with its own evolution (-9 -> -10): root is -9 (not Alpha), shows -10
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: provider,
+        child: const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: PokemonDetailInline(key: ValueKey(-9), pokemonId: -9),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.byType(InteractiveEvolutionGraph), findsOneWidget);
+    final graph = tester.widget<InteractiveEvolutionGraph>(find.byType(InteractiveEvolutionGraph));
+    expect(graph.rootNode.pokemon.id, -9);
+    expect(graph.rootNode.evolvesTo.length, 1);
+    expect(graph.rootNode.evolvesTo.first.pokemon.id, -10);
+    expect(find.text('Alternate & Related Forms'), findsOneWidget);
+    expect(find.text('Alpha'), findsOneWidget);
   });
 }

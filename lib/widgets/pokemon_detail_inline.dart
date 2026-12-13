@@ -104,8 +104,16 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
         final visitedCustomIds = <int>{rootMon.id};
 
         while (rootMon.isCustom) {
-          String? targetName =
-              rootMon.effectiveEvolvesFrom ?? rootMon.customRelationTarget;
+          // Only traverse upward along actual evolution links (never regional variants).
+          String? targetName = rootMon.effectiveEvolvesFrom;
+          if ((targetName == null || targetName.trim().isEmpty) &&
+              rootMon.customRelationType == 'related' &&
+              (rootMon.name.toLowerCase().contains('bond') ||
+                  rootMon.name.toLowerCase().contains('ash') ||
+                  rootMon.name.toLowerCase().contains('transform') ||
+                  rootMon.name.toLowerCase().contains('active'))) {
+            targetName = rootMon.customRelationTarget;
+          }
 
           // Fallback: check reverse `evolvesTo` links pointing to this Fakemon
           if (targetName == null || targetName.trim().isEmpty) {
@@ -322,7 +330,6 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
                     custom.effectiveEvolvesFrom ??
                     ((custom.customRelationType == 'evolution' ||
                             custom.customRelationType == 'mega' ||
-                            custom.customRelationType == 'variant' ||
                             (custom.customRelationType == 'related' &&
                                 (custom.name.toLowerCase().contains('bond') ||
                                     custom.name.toLowerCase().contains('ash') ||
@@ -384,9 +391,7 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
                   child.customRelationMethod ??
                   (child.customRelationType == 'mega'
                       ? 'Mega Evolve'
-                      : (child.customRelationType == 'variant'
-                          ? 'Regional Variant'
-                          : 'Evolves'));
+                      : 'Evolves');
               final childNode = EvolutionNode(
                 pokemon: PokemonListItem(
                   name: child.name,
@@ -1827,7 +1832,7 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
     if (parentName != null) {
       final parentClean = parentName.toLowerCase().trim().replaceAll(' ', '-');
 
-      final parentId = _findPokemonIdByName(parentName);
+      final parentId = _findPokemonIdByName(parentName, includeCustom: true);
       if (parentId != null) {
         final exists = list.any((v) => v.id == parentId);
         if (!exists) {
