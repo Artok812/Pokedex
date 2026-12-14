@@ -12,6 +12,7 @@ import 'comparison_screen.dart';
 import 'fakemon_island_screen.dart';
 import 'backup_screen.dart';
 import 'maps_screen.dart';
+import 'build_pokedex_screen.dart';
 import '../providers/pokemon_provider.dart';
 import '../services/poke_api_service.dart';
 import '../utils/app_colors.dart';
@@ -48,6 +49,7 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     const ComparisonScreen(),
     FakemonIslandScreen(isActive: _currentIndex == 8),
     const MapsScreen(),
+    const BuildPokedexScreen(),
   ];
 
   void _selectRandomTypes() {
@@ -171,6 +173,11 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 icon: Icons.explore_outlined,
                 title: 'Imagination Island',
                 index: 8,
+              ),
+              _buildDrawerItem(
+                icon: Icons.auto_stories_rounded,
+                title: 'Build Pokédex',
+                index: 10,
               ),
               _buildDrawerItem(
                 icon: Icons.compare_arrows_rounded,

@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../services/backup_service.dart';
 import '../providers/team_provider.dart';
 import '../providers/roster_provider.dart';
+import '../providers/regional_dex_provider.dart';
 import '../providers/pokemon_provider.dart';
 import '../models/pokemon.dart';
 import '../utils/app_colors.dart';
@@ -35,7 +36,7 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 5, vsync: this);
+    _tabController = TabController(length: 6, vsync: this);
     _loadSyncItems();
   }
 
@@ -82,6 +83,7 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
   void _reloadProviders() {
     context.read<TeamProvider>().reload();
     context.read<RosterProvider>().reload();
+    context.read<RegionalDexProvider>().reload();
     context.read<PokemonProvider>().refresh();
   }
 
@@ -642,6 +644,7 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
 
     final teamsList = _syncItems.where((i) => i.category == 'teams').toList();
     final rostersList = _syncItems.where((i) => i.category == 'rosters').toList();
+    final regionalDexesList = _syncItems.where((i) => i.category == 'regional_dexes').toList();
     final assetsList = _syncItems.where((i) => i.category == 'fakemon' || i.category == 'moves' || i.category == 'abilities').toList();
 
     return Scaffold(
@@ -684,6 +687,14 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
                 children: [
                   const Text('Rosters'),
                   _buildTabBadge(rostersList),
+                ],
+              ),
+            ),
+            Tab(
+              child: Row(
+                children: [
+                  const Text('Regional Dexes'),
+                  _buildTabBadge(regionalDexesList),
                 ],
               ),
             ),
@@ -743,6 +754,7 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
                     _buildOverviewTab(appOnlyItems, backupOnlyItems, mismatchItems, syncedItems),
                     _buildSyncListTab(teamsList),
                     _buildSyncListTab(rostersList),
+                    _buildSyncListTab(regionalDexesList),
                     _buildSyncListTab(assetsList, isAssetTab: true),
                     _buildSettingsTab(),
                   ],
@@ -1178,6 +1190,7 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
                               IconData catIcon = Icons.catching_pokemon;
                               if (item.category == 'teams') catIcon = Icons.group_rounded;
                               if (item.category == 'rosters') catIcon = Icons.grid_view_rounded;
+                              if (item.category == 'regional_dexes') catIcon = Icons.auto_stories_rounded;
                               if (item.category == 'moves') catIcon = Icons.bolt_rounded;
                               if (item.category == 'abilities') catIcon = Icons.star_rounded;
 
@@ -1372,7 +1385,7 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
     Color stateColor = _getStateColor(item.state);
 
     Widget itemContent = const SizedBox.shrink();
-    if (item.category == 'teams' || item.category == 'rosters') {
+    if (item.category == 'teams' || item.category == 'rosters' || item.category == 'regional_dexes') {
       if (item.pokemonIds.isNotEmpty) {
         itemContent = Padding(
           padding: const EdgeInsets.only(top: 8.0),
@@ -2825,6 +2838,44 @@ class _CompareChooseDialogState extends State<CompareChooseDialog> {
         children.addAll(subTeamDiffs);
       }
       children.addAll(_buildUnhandleJsonDiffs(target, compare, {'name', 'members', 'teams'}));
+      if (children.isEmpty) {
+        children.add(const Padding(
+          padding: EdgeInsets.symmetric(vertical: 12),
+          child: Text('No differences in this section.', style: TextStyle(color: Colors.white30, fontSize: 12)),
+        ));
+      }
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: children);
+    }
+
+    if (widget.item.category == 'regional_dexes') {
+      final String name = target['name'] ?? 'Unnamed Regional Dex';
+      final List ids = target['pokemonIds'] as List? ?? [];
+      final List compareIds = compare['pokemonIds'] as List? ?? [];
+      final List<Widget> children = [];
+
+      if (target['name'] != compare['name']) {
+        children.add(_buildDiffText('Dex Name', name, true));
+      }
+      if (ids.length != compareIds.length || ids.toString() != compareIds.toString()) {
+        children.add(Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+            'Entries: ${ids.length} Pokémon',
+            style: const TextStyle(color: Colors.amber, fontSize: 12, fontWeight: FontWeight.bold),
+          ),
+        ));
+        children.add(const SizedBox(height: 6));
+        children.add(Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: ids.take(12).map((rawId) {
+            final pId = rawId is int ? rawId : int.tryParse(rawId.toString());
+            if (pId == null) return const SizedBox.shrink();
+            return OfflineImage(pokemonId: pId, width: 24, height: 24);
+          }).toList(),
+        ));
+      }
+      children.addAll(_buildUnhandleJsonDiffs(target, compare, {'name', 'pokemonIds'}));
       if (children.isEmpty) {
         children.add(const Padding(
           padding: EdgeInsets.symmetric(vertical: 12),

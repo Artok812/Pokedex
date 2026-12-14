@@ -1,0 +1,684 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:hive_flutter/hive_flutter.dart';
+import 'package:provider/provider.dart';
+import '../models/regional_dex.dart';
+import '../providers/pokemon_provider.dart';
+import '../providers/regional_dex_provider.dart';
+import '../utils/app_colors.dart';
+import '../widgets/regional_dex/dex_entry_pills.dart';
+import '../widgets/regional_dex/regional_dex_analytics_tab.dart';
+import '../widgets/regional_dex/regional_dex_catalog_tab.dart';
+import '../widgets/regional_dex/regional_dex_sequence_tab.dart';
+import 'home_screen.dart';
+import 'pokemon_detail_screen.dart';
+
+class BuildPokedexScreen extends StatefulWidget {
+  final int Function(int id)? statTotalLookup;
+
+  const BuildPokedexScreen({super.key, this.statTotalLookup});
+
+  @override
+  State<BuildPokedexScreen> createState() => _BuildPokedexScreenState();
+}
+
+class _BuildPokedexScreenState extends State<BuildPokedexScreen>
+    with SingleTickerProviderStateMixin {
+  late TabController _tabController;
+  final ScrollController _seqScrollController = ScrollController();
+
+  SequenceSortMode _sortMode = SequenceSortMode.sequenceOrder;
+  SequenceQuickFilter _quickFilter = SequenceQuickFilter.all;
+  String? _selectedType;
+  BstTier? _selectedBstTier;
+  int? _highlightedPokemonId;
+
+  // Lightweight catalog memoization
+  List<CatalogPokemonEntry> _cachedCatalog = const [];
+  Map<int, CatalogPokemonEntry> _cachedEntryMap = const {};
+  int _lastOfficialCount = -1;
+  int _lastFakemonVersion = -1;
+  int _fakemonBoxVersion = 0;
+  ValueListenable<Box<String>>? _fakemonListenable;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 3, vsync: this);
+    if (Hive.isBoxOpen('fakemon_box')) {
+      _fakemonListenable = Hive.box<String>('fakemon_box').listenable();
+      _fakemonListenable!.addListener(_onFakemonBoxChanged);
+    }
+  }
+
+  void _onFakemonBoxChanged() {
+    if (!mounted) return;
+    setState(() {
+      _fakemonBoxVersion++;
+    });
+  }
+
+  @override
+  void dispose() {
+    _fakemonListenable?.removeListener(_onFakemonBoxChanged);
+    _tabController.dispose();
+    _seqScrollController.dispose();
+    super.dispose();
+  }
+
+  void _ensureCatalogBuilt(PokemonProvider pokemonProvider) {
+    final officialCount = pokemonProvider.allPokemonList.length;
+    if (officialCount != _lastOfficialCount ||
+        _fakemonBoxVersion != _lastFakemonVersion) {
+      _cachedCatalog = RegionalDexProvider.buildCatalogEntries(
+        pokemonProvider,
+        statTotalLookup: widget.statTotalLookup,
+      );
+      _cachedEntryMap = {for (final e in _cachedCatalog) e.id: e};
+      _lastOfficialCount = officialCount;
+      _lastFakemonVersion = _fakemonBoxVersion;
+    }
+  }
+
+  void _resetSequenceView() {
+    setState(() {
+      _sortMode = SequenceSortMode.sequenceOrder;
+      _quickFilter = SequenceQuickFilter.all;
+      _selectedType = null;
+      _selectedBstTier = null;
+    });
+  }
+
+  void _openDetail(int pokemonId) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PokemonDetailScreen(initialPokemonId: pokemonId),
+      ),
+    );
+  }
+
+  void _jumpToExistingInSequence(CatalogPokemonEntry entry, RegionalDex dex) {
+    final idx = dex.pokemonIds.indexOf(entry.id);
+    if (idx == -1) return;
+    _resetSequenceView();
+    setState(() {
+      _highlightedPokemonId = entry.id;
+    });
+    _tabController.animateTo(0);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_seqScrollController.hasClients) {
+        const estimatedRowExtent = 104.0;
+        final targetOffset = (idx * estimatedRowExtent).clamp(
+          0.0,
+          _seqScrollController.position.maxScrollExtent,
+        );
+        _seqScrollController.animateTo(
+          targetOffset,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+    Future.delayed(const Duration(seconds: 2), () {
+      if (mounted && _highlightedPokemonId == entry.id) {
+        setState(() => _highlightedPokemonId = null);
+      }
+    });
+  }
+
+  void _showSnack(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          duration: const Duration(milliseconds: 1600),
+          backgroundColor: AppColors.surface,
+        ),
+      );
+  }
+
+  Future<void> _showCreateOrRenameDialog({RegionalDex? existing}) async {
+    final controller = TextEditingController(text: existing?.name ?? '');
+    final isRename = existing != null;
+    final submitted = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: Text(
+          isRename ? 'Rename Regional Dex' : 'New Regional Dex',
+          style: const TextStyle(color: Colors.white),
+        ),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          style: const TextStyle(color: Colors.white),
+          decoration: InputDecoration(
+            hintText: 'e.g. Kanto-North Dex',
+            hintStyle: TextStyle(color: Colors.grey[500]),
+            filled: true,
+            fillColor: AppColors.background,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          onSubmitted: (val) => Navigator.pop(ctx, val),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+            onPressed: () => Navigator.pop(ctx, controller.text),
+            child: Text(isRename ? 'Save' : 'Create'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (!mounted || submitted == null || submitted.trim().isEmpty) return;
+    final dexProvider = context.read<RegionalDexProvider>();
+    if (isRename) {
+      dexProvider.renameDex(existing.id, submitted);
+    } else {
+      dexProvider.createDex(submitted);
+    }
+  }
+
+  Future<void> _confirmDeleteDex(RegionalDex dex) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text(
+          'Delete Regional Dex?',
+          style: TextStyle(color: Colors.white),
+        ),
+        content: Text(
+          'Delete "${dex.name}" (${dex.pokemonIds.length} entries)? This cannot be undone.',
+          style: TextStyle(color: Colors.grey[300]),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      context.read<RegionalDexProvider>().deleteDex(dex.id);
+    }
+  }
+
+  void _showManageDexesSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) {
+        return Consumer<RegionalDexProvider>(
+          builder: (ctx, dexProvider, _) {
+            final dexes = dexProvider.dexes;
+            final activeId = dexProvider.activeDex?.id;
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.grey[700],
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Regional Pokédexes',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primary,
+                            foregroundColor: Colors.white,
+                          ),
+                          onPressed: () {
+                            Navigator.pop(sheetCtx);
+                            _showCreateOrRenameDialog();
+                          },
+                          icon: const Icon(Icons.add_rounded, size: 18),
+                          label: const Text('New Dex'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: MediaQuery.of(ctx).size.height * 0.5,
+                      ),
+                      child: ReorderableListView.builder(
+                        shrinkWrap: true,
+                        itemCount: dexes.length,
+                        onReorderItem: dexProvider.reorderDexesDirect,
+                        itemBuilder: (itemCtx, index) {
+                          final dex = dexes[index];
+                          final isSelected = dex.id == activeId;
+                          return ListTile(
+                            key: ValueKey('dex_sheet_${dex.id}'),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                            ),
+                            leading: Icon(
+                              isSelected
+                                  ? Icons.radio_button_checked_rounded
+                                  : Icons.radio_button_off_rounded,
+                              color: isSelected
+                                  ? AppColors.accent
+                                  : Colors.grey[500],
+                            ),
+                            title: Text(
+                              dex.name,
+                              style: TextStyle(
+                                color: isSelected ? Colors.white : Colors.grey[300],
+                                fontWeight: isSelected
+                                    ? FontWeight.bold
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                            subtitle: Text(
+                              '${dex.pokemonIds.length} entries',
+                              style: TextStyle(
+                                color: Colors.grey[500],
+                                fontSize: 12,
+                              ),
+                            ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  icon: const Icon(
+                                    Icons.edit_outlined,
+                                    size: 18,
+                                    color: Colors.white70,
+                                  ),
+                                  onPressed: () {
+                                    Navigator.pop(sheetCtx);
+                                    _showCreateOrRenameDialog(existing: dex);
+                                  },
+                                ),
+                                IconButton(
+                                  icon: const Icon(
+                                    Icons.delete_outline_rounded,
+                                    size: 18,
+                                    color: Colors.redAccent,
+                                  ),
+                                  onPressed: () {
+                                    Navigator.pop(sheetCtx);
+                                    _confirmDeleteDex(dex);
+                                  },
+                                ),
+                              ],
+                            ),
+                            onTap: () {
+                              dexProvider.setActiveDex(dex.id);
+                              Navigator.pop(sheetCtx);
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dexProvider = context.watch<RegionalDexProvider>();
+    final pokemonProvider = context.watch<PokemonProvider>();
+    _ensureCatalogBuilt(pokemonProvider);
+
+    final activeDex = dexProvider.activeDex;
+    final sequenceIds = activeDex?.pokemonIds ?? const <int>[];
+    final inDexSlotMap = <int, int>{
+      for (int i = 0; i < sequenceIds.length; i++) sequenceIds[i]: i + 1,
+    };
+    final sequenceEntries = <CatalogPokemonEntry>[
+      for (final id in sequenceIds)
+        if (_cachedEntryMap[id] != null) _cachedEntryMap[id]!,
+    ];
+
+    final pinnedIdx = dexProvider.insertAfterSlotIndex;
+    CatalogPokemonEntry? pinnedEntry;
+    if (pinnedIdx != null &&
+        pinnedIdx >= 0 &&
+        pinnedIdx < sequenceIds.length) {
+      pinnedEntry = _cachedEntryMap[sequenceIds[pinnedIdx]];
+    }
+
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        backgroundColor: AppColors.background,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.menu, color: Colors.white, size: 28),
+          onPressed: () => HomeScreen.scaffoldKey.currentState?.openDrawer(),
+        ),
+        title: const Text('Build Pokédex'),
+        actions: [
+          IconButton(
+            tooltip: 'New Regional Dex',
+            icon: const Icon(Icons.add_circle_outline_rounded, color: Colors.white),
+            onPressed: () => _showCreateOrRenameDialog(),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        bottom: true,
+        child: Column(
+          children: [
+            // Active Regional Dex Switcher Strip
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
+              child: InkWell(
+                onTap: _showManageDexesSheet,
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: AppColors.primary.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.auto_stories_rounded,
+                        color: AppColors.accent,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          activeDex?.name ?? 'My Regional Dex',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withValues(alpha: 0.25),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          '${sequenceIds.length} Entries',
+                          style: const TextStyle(
+                            color: Colors.lightBlueAccent,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      const Icon(
+                        Icons.swap_horiz_rounded,
+                        color: Colors.white70,
+                        size: 20,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
+            // 3 Top Tabs: Sequence | Catalog | Analytics
+            Container(
+              decoration: BoxDecoration(
+                border: Border(
+                  bottom: BorderSide(
+                    color: Colors.white.withValues(alpha: 0.1),
+                  ),
+                ),
+              ),
+              child: TabBar(
+                controller: _tabController,
+                indicatorColor: AppColors.accent,
+                indicatorWeight: 3,
+                labelColor: Colors.white,
+                unselectedLabelColor: Colors.grey[500],
+                labelStyle: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+                tabs: [
+                  Tab(text: 'Sequence (${sequenceIds.length})'),
+                  const Tab(text: 'Catalog'),
+                  const Tab(text: 'Analytics'),
+                ],
+              ),
+            ),
+
+            // Shared Insertion Cursor Banner
+            if (pinnedIdx != null)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.accent.withValues(alpha: 0.14),
+                  border: Border(
+                    bottom: BorderSide(
+                      color: AppColors.accent.withValues(alpha: 0.4),
+                    ),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.my_location_rounded,
+                      size: 15,
+                      color: AppColors.accent,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        pinnedEntry != null
+                            ? 'Insert after ${formatRegionalId(pinnedIdx + 1)} ${pinnedEntry.name} -> Next: ${formatRegionalId(dexProvider.nextInsertIndex + 1)}'
+                            : 'Next insert slot: ${formatRegionalId(dexProvider.nextInsertIndex + 1)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.accent,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: dexProvider.clearInsertionCursor,
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: const Text(
+                        'Clear',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+            // Tab Views
+            Expanded(
+              child: TabBarView(
+                controller: _tabController,
+                children: [
+                  RegionalDexSequenceTab(
+                    sequenceIds: sequenceIds,
+                    entryMap: _cachedEntryMap,
+                    sortMode: _sortMode,
+                    quickFilter: _quickFilter,
+                    selectedType: _selectedType,
+                    selectedBstTier: _selectedBstTier,
+                    insertAfterSlotIndex: pinnedIdx,
+                    highlightedPokemonId: _highlightedPokemonId,
+                    scrollController: _seqScrollController,
+                    onSortModeChanged: (mode) =>
+                        setState(() => _sortMode = mode),
+                    onQuickFilterChanged: (filter) {
+                      setState(() {
+                        _quickFilter =
+                            (_quickFilter == filter &&
+                                filter != SequenceQuickFilter.all)
+                            ? SequenceQuickFilter.all
+                            : filter;
+                      });
+                    },
+                    onTypeFilterChanged: (type) =>
+                        setState(() => _selectedType = type),
+                    onResetView: _resetSequenceView,
+                    onReorder: dexProvider.reorderDirect,
+                    onMoveStep: dexProvider.moveStep,
+                    onJumpSlot: (zeroIdx, oneBasedTarget) {
+                      final entry = _cachedEntryMap[sequenceIds[zeroIdx]];
+                      final movedTo = dexProvider.moveToSlot(
+                        zeroIdx,
+                        oneBasedTarget,
+                      );
+                      if (movedTo != null && entry != null) {
+                        _showSnack(
+                          'Moved ${entry.name} to ${formatRegionalId(movedTo)}',
+                        );
+                      }
+                    },
+                    onToggleCursor: dexProvider.toggleInsertionCursor,
+                    onRemoveAt: (zeroIdx) {
+                      final entry = _cachedEntryMap[sequenceIds[zeroIdx]];
+                      final removed = dexProvider.removeAt(zeroIdx);
+                      if (removed != null && entry != null) {
+                        _showSnack('Removed ${entry.name} from Regional Dex');
+                      }
+                    },
+                    onOpenDetail: _openDetail,
+                    onGoToCatalog: () => _tabController.animateTo(1),
+                  ),
+                  RegionalDexCatalogTab(
+                    allCatalogEntries: _cachedCatalog,
+                    inDexSlotMap: inDexSlotMap,
+                    nextInsertSlotOneBased: dexProvider.nextInsertIndex + 1,
+                    hasPinnedCursor: pinnedIdx != null,
+                    onAppend: (entry) {
+                      final slot = dexProvider.appendPokemon(entry.id);
+                      if (slot != null) {
+                        _showSnack(
+                          'Added ${entry.name} at ${formatRegionalId(slot)}',
+                        );
+                      }
+                    },
+                    onInsertAtCursor: (entry) {
+                      final slot = dexProvider.insertAtCursor(entry.id);
+                      if (slot != null) {
+                        _showSnack(
+                          'Inserted ${entry.name} at ${formatRegionalId(slot)}',
+                        );
+                      }
+                    },
+                    onJumpToExisting: (entry) {
+                      if (activeDex != null) {
+                        _jumpToExistingInSequence(entry, activeDex);
+                      }
+                    },
+                    onOpenDetail: _openDetail,
+                  ),
+                  RegionalDexAnalyticsTab(
+                    sequenceEntries: sequenceEntries,
+                    activeBstTier: _selectedBstTier,
+                    activeTypeFilter: _selectedType,
+                    onTapBstTier: (tier) {
+                      setState(() {
+                        _selectedBstTier =
+                            _selectedBstTier?.id == tier.id ? null : tier;
+                      });
+                      if (_selectedBstTier != null) {
+                        _tabController.animateTo(0);
+                      }
+                    },
+                    onTapType: (type) {
+                      setState(() {
+                        _selectedType = _selectedType == type ? null : type;
+                      });
+                      if (_selectedType != null) {
+                        _tabController.animateTo(0);
+                      }
+                    },
+                    onViewRegional: () {
+                      setState(() {
+                        _quickFilter = SequenceQuickFilter.regional;
+                      });
+                      _tabController.animateTo(0);
+                    },
+                    onViewMega: () {
+                      setState(() {
+                        _quickFilter = SequenceQuickFilter.mega;
+                      });
+                      _tabController.animateTo(0);
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

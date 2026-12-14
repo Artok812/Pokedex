@@ -15,8 +15,8 @@ enum SyncState {
 class SyncItem {
   final String id;
   final String name;
-  final String boxName;      // 'teams_box', 'rosters_box', 'fakemon_box', 'custom_moves_box', 'custom_abilities_box'
-  final String category;     // 'teams', 'rosters', 'fakemon', 'moves', 'abilities'
+  final String boxName;      // 'teams_box', 'rosters_box', 'regional_dexes_box', 'fakemon_box', 'custom_moves_box', 'custom_abilities_box'
+  final String category;     // 'teams', 'rosters', 'regional_dexes', 'fakemon', 'moves', 'abilities'
   final String? localVal;    // Serialized JSON string in App Hive box (null if not in App)
   final String? remoteVal;   // Serialized JSON string in Backup JSON file (null if not in Backup)
   final List<int> pokemonIds; // Optional list of pokemon ids associated with this item
@@ -166,10 +166,33 @@ class BackupService {
   static const List<String> boxesToBackup = [
     'teams_box',
     'rosters_box',
+    'regional_dexes_box',
     'fakemon_box',
     'custom_moves_box',
     'custom_abilities_box',
   ];
+
+  static const List<String> _orderedBoxNames = [
+    'teams_box',
+    'rosters_box',
+    'regional_dexes_box',
+    'fakemon_box',
+  ];
+
+  static String? _orderKeyForBox(String boxName) {
+    switch (boxName) {
+      case 'teams_box':
+        return 'team_order';
+      case 'rosters_box':
+        return 'roster_order';
+      case 'regional_dexes_box':
+        return 'regional_dex_order';
+      case 'fakemon_box':
+        return '__order__';
+      default:
+        return null;
+    }
+  }
 
   static const String _metadataBoxName = 'backup_metadata_box';
 
@@ -278,6 +301,8 @@ class BackupService {
         category = 'teams';
       } else if (boxName == 'rosters_box') {
         category = 'rosters';
+      } else if (boxName == 'regional_dexes_box') {
+        category = 'regional_dexes';
       } else if (boxName == 'custom_moves_box') {
         category = 'moves';
       } else if (boxName == 'custom_abilities_box') {
@@ -288,14 +313,14 @@ class BackupService {
       
       for (final key in box.keys) {
         final keyStr = key.toString();
-        if (keyStr == 'team_order' || keyStr == 'roster_order' || keyStr == '__order__') continue;
+        if (keyStr == 'team_order' || keyStr == 'roster_order' || keyStr == 'regional_dex_order' || keyStr == '__order__') continue;
         allKeys.add(keyStr);
       }
       
       final Map<String, dynamic>? backupBoxData = backupBoxes[boxName] != null ? Map<String, dynamic>.from(backupBoxes[boxName]) : null;
       if (backupBoxData != null) {
         for (final key in backupBoxData.keys) {
-          if (key == 'team_order' || key == 'roster_order' || key == '__order__') continue;
+          if (key == 'team_order' || key == 'roster_order' || key == 'regional_dex_order' || key == '__order__') continue;
           allKeys.add(key);
         }
       }
@@ -352,6 +377,12 @@ class BackupService {
               }
             }
             pokemonIds = pIds;
+          } else if (category == 'regional_dexes') {
+            final rawIds = data['pokemonIds'] as List? ?? [];
+            pokemonIds = rawIds
+                .map((e) => e is int ? e : int.tryParse(e.toString()))
+                .whereType<int>()
+                .toList();
           } else if (category == 'fakemon') {
             if (data['id'] != null) {
               pokemonIds = [data['id'] as int];
@@ -399,6 +430,7 @@ class BackupService {
           'boxes': {
             'teams_box': {},
             'rosters_box': {},
+            'regional_dexes_box': {},
             'fakemon_box': {},
             'custom_moves_box': {},
             'custom_abilities_box': {},
@@ -467,14 +499,12 @@ class BackupService {
         }
       }
 
-      for (final boxName in ['teams_box', 'rosters_box', 'fakemon_box']) {
+      for (final boxName in _orderedBoxNames) {
         if (!Hive.isBoxOpen(boxName)) {
           await Hive.openBox<String>(boxName);
         }
         final box = Hive.box<String>(boxName);
-        final orderKey = boxName == 'teams_box'
-            ? 'team_order'
-            : (boxName == 'rosters_box' ? 'roster_order' : '__order__');
+        final orderKey = _orderKeyForBox(boxName)!;
         final existingOrderStr = box.get(orderKey);
         
         List<dynamic> orderList = [];
@@ -624,14 +654,12 @@ class BackupService {
         }
       }
 
-      for (final boxName in ['teams_box', 'rosters_box', 'fakemon_box']) {
+      for (final boxName in _orderedBoxNames) {
         if (!Hive.isBoxOpen(boxName)) {
           await Hive.openBox<String>(boxName);
         }
         final box = Hive.box<String>(boxName);
-        final orderKey = boxName == 'teams_box'
-            ? 'team_order'
-            : (boxName == 'rosters_box' ? 'roster_order' : '__order__');
+        final orderKey = _orderKeyForBox(boxName)!;
         final orderStr = box.get(orderKey);
         
         List<dynamic> currentOrder = [];
@@ -700,10 +728,8 @@ class BackupService {
         final box = Hive.box<String>(item.boxName);
         await box.delete(item.id);
 
-        if (item.boxName == 'teams_box' || item.boxName == 'rosters_box' || item.boxName == 'fakemon_box') {
-          final orderKey = item.boxName == 'teams_box'
-              ? 'team_order'
-              : (item.boxName == 'rosters_box' ? 'roster_order' : '__order__');
+        final orderKey = _orderKeyForBox(item.boxName);
+        if (orderKey != null) {
           final orderStr = box.get(orderKey);
           if (orderStr != null) {
             try {
@@ -749,11 +775,9 @@ class BackupService {
         boxMap.remove(item.id);
       }
 
-      for (final boxName in ['teams_box', 'rosters_box', 'fakemon_box']) {
+      for (final boxName in _orderedBoxNames) {
         final boxMap = boxesData[boxName] as Map? ?? {};
-        final orderKey = boxName == 'teams_box'
-            ? 'team_order'
-            : (boxName == 'rosters_box' ? 'roster_order' : '__order__');
+        final orderKey = _orderKeyForBox(boxName)!;
         final orderStr = boxMap[orderKey] as String?;
         if (orderStr != null) {
           try {
@@ -833,8 +857,8 @@ class BackupService {
       final box = Hive.box<String>(boxName);
       
       int itemCount = box.length;
-      if (boxName == 'teams_box' && box.containsKey('team_order')) itemCount--;
-      if (boxName == 'rosters_box' && box.containsKey('roster_order')) itemCount--;
+      final orderKey = _orderKeyForBox(boxName);
+      if (orderKey != null && box.containsKey(orderKey)) itemCount--;
 
       if (itemCount == 0) {
         statuses[boxName] = 'empty';
@@ -951,6 +975,30 @@ class BackupService {
       }
     }
 
+    // Regional Dexes
+    if (!Hive.isBoxOpen('regional_dexes_box')) await Hive.openBox<String>('regional_dexes_box');
+    final dexBox = Hive.box<String>('regional_dexes_box');
+    for (final key in dexBox.keys) {
+      if (key == 'regional_dex_order') continue;
+      final val = dexBox.get(key);
+      if (val != null) {
+        try {
+          final data = jsonDecode(val);
+          final rawIds = data['pokemonIds'] as List? ?? [];
+          final pIds = rawIds
+              .map((e) => e is int ? e : int.tryParse(e.toString()))
+              .whereType<int>()
+              .toList();
+          items.add(BackupItem(
+            id: key.toString(),
+            name: data['name'] ?? 'Unnamed Regional Dex',
+            category: 'regional_dexes',
+            pokemonIds: pIds,
+          ));
+        } catch (_) {}
+      }
+    }
+
     // Fakemon
     if (!Hive.isBoxOpen('fakemon_box')) await Hive.openBox<String>('fakemon_box');
     final fakemonBox = Hive.box<String>('fakemon_box');
@@ -1051,6 +1099,7 @@ class BackupService {
 
       parseBoxItems('teams_box', 'teams');
       parseBoxItems('rosters_box', 'rosters');
+      parseBoxItems('regional_dexes_box', 'regional_dexes');
       parseBoxItems('fakemon_box', 'fakemon');
       parseBoxItems('custom_moves_box', 'moves');
       parseBoxItems('custom_abilities_box', 'abilities');
@@ -1078,11 +1127,9 @@ class BackupService {
   static int getBoxItemCount(String boxName) {
     if (!Hive.isBoxOpen(boxName)) return 0;
     final box = Hive.box<String>(boxName);
-    if (boxName == 'teams_box') {
-      return box.keys.where((k) => k != 'team_order').length;
-    }
-    if (boxName == 'rosters_box') {
-      return box.keys.where((k) => k != 'roster_order').length;
+    final orderKey = _orderKeyForBox(boxName);
+    if (orderKey != null) {
+      return box.keys.where((k) => k != orderKey).length;
     }
     return box.length;
   }

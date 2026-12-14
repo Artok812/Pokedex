@@ -7,11 +7,13 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'services/poke_api_service.dart';
 import 'services/team_storage_service.dart';
 import 'services/roster_storage_service.dart';
+import 'services/regional_dex_storage_service.dart';
 import 'services/fakemon_storage_service.dart';
 import 'services/logger_service.dart';
 import 'providers/pokemon_provider.dart';
 import 'providers/team_provider.dart';
 import 'providers/roster_provider.dart';
+import 'providers/regional_dex_provider.dart';
 import 'screens/home_screen.dart';
 import 'services/update_service.dart';
 import 'utils/app_colors.dart';
@@ -38,6 +40,7 @@ void main() async {
   await Hive.initFlutter();
   await TeamStorageService.init();
   await RosterStorageService.init();
+  await RegionalDexStorageService.init();
   await FakemonStorageService.init();
   if (!kIsWeb) {
     await UpdateService.initializeLocalImagesPath();
@@ -62,6 +65,9 @@ class PokedexApp extends StatelessWidget {
         ),
         ChangeNotifierProvider(
           create: (_) => RosterProvider(),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => RegionalDexProvider(),
         ),
         ChangeNotifierProvider(
           create: (_) => UpdateService(),
