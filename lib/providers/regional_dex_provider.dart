@@ -251,6 +251,38 @@ class RegionalDexProvider with ChangeNotifier {
     return targetIdx + 1;
   }
 
+  void updateNotes(String notes) {
+    final dex = activeDex;
+    if (dex == null || dex.notes == notes) return;
+    dex.notes = notes;
+    _storage.saveDex(dex);
+    notifyListeners();
+  }
+
+  void setPokemonTags(
+    int pokemonId, {
+    required bool isRegional,
+    required bool isMega,
+  }) {
+    final dex = activeDex;
+    if (dex == null) return;
+    dex.tagOverrides[pokemonId] = [
+      if (isRegional) 'regional',
+      if (isMega) 'mega',
+    ];
+    _storage.saveDex(dex);
+    notifyListeners();
+  }
+
+  void resetPokemonTags(int pokemonId) {
+    final dex = activeDex;
+    if (dex == null) return;
+    if (dex.tagOverrides.remove(pokemonId) != null) {
+      _storage.saveDex(dex);
+      notifyListeners();
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // Master Catalog & Entry Resolution
   // ---------------------------------------------------------------------------
@@ -304,12 +336,19 @@ class RegionalDexProvider with ChangeNotifier {
   static List<CatalogPokemonEntry> buildCatalogEntries(
     PokemonProvider pokemonProvider, {
     int Function(int id)? statTotalLookup,
+    Map<String, int> Function(int id)? statMapLookup,
   }) {
     final entries = <CatalogPokemonEntry>[];
     final seenIds = <int>{};
     final statLookup =
         statTotalLookup ??
         (int id) => PokeApiService.getPokemonStatSync(id, 'total');
+    final statsLookup =
+        statMapLookup ??
+        (int id) => {
+          for (final key in CatalogPokemonEntry.coreStatKeys)
+            key: PokeApiService.getPokemonStatSync(id, key),
+        };
 
     // 1. Custom Fakemon from Imagination Island
     final fakemonList = FakemonStorageService.loadAllFakemon();
@@ -327,6 +366,7 @@ class RegionalDexProvider with ChangeNotifier {
           isMega: _isCustomMega(fm),
           types: fm.types.map((t) => t.toLowerCase()).toList(),
           bst: bst,
+          baseStats: Map<String, int>.from(fm.stats),
         ),
       );
     }
@@ -351,6 +391,7 @@ class RegionalDexProvider with ChangeNotifier {
           isMega: _isOfficialMega(item.name),
           types: types.map((t) => t.toLowerCase()).toList(),
           bst: statLookup(item.id),
+          baseStats: statsLookup(item.id),
         ),
       );
     }

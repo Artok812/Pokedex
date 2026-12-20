@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:provider/provider.dart';
+import '../models/evolution_chain.dart';
+import '../models/pokemon_species.dart';
 import '../models/regional_dex.dart';
 import '../providers/pokemon_provider.dart';
 import '../providers/regional_dex_provider.dart';
@@ -9,14 +11,26 @@ import '../utils/app_colors.dart';
 import '../widgets/regional_dex/dex_entry_pills.dart';
 import '../widgets/regional_dex/regional_dex_analytics_tab.dart';
 import '../widgets/regional_dex/regional_dex_catalog_tab.dart';
+import '../widgets/regional_dex/regional_dex_notes_tab.dart';
 import '../widgets/regional_dex/regional_dex_sequence_tab.dart';
 import 'home_screen.dart';
 import 'pokemon_detail_screen.dart';
 
 class BuildPokedexScreen extends StatefulWidget {
   final int Function(int id)? statTotalLookup;
+  final Map<String, int> Function(int id)? statMapLookup;
+  final Future<PokemonSpecies> Function(int speciesId)? fetchSpecies;
+  final Future<EvolutionChain> Function(String url)? fetchChain;
+  final int Function(int varietyId)? varietyToSpeciesId;
 
-  const BuildPokedexScreen({super.key, this.statTotalLookup});
+  const BuildPokedexScreen({
+    super.key,
+    this.statTotalLookup,
+    this.statMapLookup,
+    this.fetchSpecies,
+    this.fetchChain,
+    this.varietyToSpeciesId,
+  });
 
   @override
   State<BuildPokedexScreen> createState() => _BuildPokedexScreenState();
@@ -34,8 +48,7 @@ class _BuildPokedexScreenState extends State<BuildPokedexScreen>
   int? _highlightedPokemonId;
 
   // Lightweight catalog memoization
-  List<CatalogPokemonEntry> _cachedCatalog = const [];
-  Map<int, CatalogPokemonEntry> _cachedEntryMap = const {};
+  List<CatalogPokemonEntry> _baseCatalog = const [];
   int _lastOfficialCount = -1;
   int _lastFakemonVersion = -1;
   int _fakemonBoxVersion = 0;
@@ -44,7 +57,7 @@ class _BuildPokedexScreenState extends State<BuildPokedexScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 4, vsync: this);
     if (Hive.isBoxOpen('fakemon_box')) {
       _fakemonListenable = Hive.box<String>('fakemon_box').listenable();
       _fakemonListenable!.addListener(_onFakemonBoxChanged);
@@ -70,11 +83,11 @@ class _BuildPokedexScreenState extends State<BuildPokedexScreen>
     final officialCount = pokemonProvider.allPokemonList.length;
     if (officialCount != _lastOfficialCount ||
         _fakemonBoxVersion != _lastFakemonVersion) {
-      _cachedCatalog = RegionalDexProvider.buildCatalogEntries(
+      _baseCatalog = RegionalDexProvider.buildCatalogEntries(
         pokemonProvider,
         statTotalLookup: widget.statTotalLookup,
+        statMapLookup: widget.statMapLookup,
       );
-      _cachedEntryMap = {for (final e in _cachedCatalog) e.id: e};
       _lastOfficialCount = officialCount;
       _lastFakemonVersion = _fakemonBoxVersion;
     }
@@ -108,7 +121,7 @@ class _BuildPokedexScreenState extends State<BuildPokedexScreen>
     _tabController.animateTo(0);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_seqScrollController.hasClients) {
-        const estimatedRowExtent = 104.0;
+        const estimatedRowExtent = 96.0;
         final targetOffset = (idx * estimatedRowExtent).clamp(
           0.0,
           _seqScrollController.position.maxScrollExtent,
@@ -365,13 +378,24 @@ class _BuildPokedexScreenState extends State<BuildPokedexScreen>
     _ensureCatalogBuilt(pokemonProvider);
 
     final activeDex = dexProvider.activeDex;
+    final overrides = activeDex?.tagOverrides ?? const <int, List<String>>{};
+    final effectiveCatalog = overrides.isEmpty
+        ? _baseCatalog
+        : [
+            for (final e in _baseCatalog)
+              e.withTagOverrides(overrides[e.id]),
+          ];
+    final effectiveEntryMap = <int, CatalogPokemonEntry>{
+      for (final e in effectiveCatalog) e.id: e,
+    };
+
     final sequenceIds = activeDex?.pokemonIds ?? const <int>[];
     final inDexSlotMap = <int, int>{
       for (int i = 0; i < sequenceIds.length; i++) sequenceIds[i]: i + 1,
     };
     final sequenceEntries = <CatalogPokemonEntry>[
       for (final id in sequenceIds)
-        if (_cachedEntryMap[id] != null) _cachedEntryMap[id]!,
+        if (effectiveEntryMap[id] != null) effectiveEntryMap[id]!,
     ];
 
     final pinnedIdx = dexProvider.insertAfterSlotIndex;
@@ -379,7 +403,7 @@ class _BuildPokedexScreenState extends State<BuildPokedexScreen>
     if (pinnedIdx != null &&
         pinnedIdx >= 0 &&
         pinnedIdx < sequenceIds.length) {
-      pinnedEntry = _cachedEntryMap[sequenceIds[pinnedIdx]];
+      pinnedEntry = effectiveEntryMap[sequenceIds[pinnedIdx]];
     }
 
     return Scaffold(
@@ -391,14 +415,7 @@ class _BuildPokedexScreenState extends State<BuildPokedexScreen>
           icon: const Icon(Icons.menu, color: Colors.white, size: 28),
           onPressed: () => HomeScreen.scaffoldKey.currentState?.openDrawer(),
         ),
-        title: const Text('Build Pokédex'),
-        actions: [
-          IconButton(
-            tooltip: 'New Regional Dex',
-            icon: const Icon(Icons.add_circle_outline_rounded, color: Colors.white),
-            onPressed: () => _showCreateOrRenameDialog(),
-          ),
-        ],
+        title: const Text('Build Your Own Pokédex'),
       ),
       body: SafeArea(
         bottom: true,
@@ -472,7 +489,7 @@ class _BuildPokedexScreenState extends State<BuildPokedexScreen>
               ),
             ),
 
-            // 3 Top Tabs: Sequence | Catalog | Analytics
+            // 4 Top Tabs: Sequence | Catalog | Analytics | Notes
             Container(
               decoration: BoxDecoration(
                 border: Border(
@@ -483,6 +500,8 @@ class _BuildPokedexScreenState extends State<BuildPokedexScreen>
               ),
               child: TabBar(
                 controller: _tabController,
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
                 indicatorColor: AppColors.accent,
                 indicatorWeight: 3,
                 labelColor: Colors.white,
@@ -495,6 +514,7 @@ class _BuildPokedexScreenState extends State<BuildPokedexScreen>
                   Tab(text: 'Sequence (${sequenceIds.length})'),
                   const Tab(text: 'Catalog'),
                   const Tab(text: 'Analytics'),
+                  const Tab(text: 'Notes'),
                 ],
               ),
             ),
@@ -564,7 +584,7 @@ class _BuildPokedexScreenState extends State<BuildPokedexScreen>
                 children: [
                   RegionalDexSequenceTab(
                     sequenceIds: sequenceIds,
-                    entryMap: _cachedEntryMap,
+                    entryMap: effectiveEntryMap,
                     sortMode: _sortMode,
                     quickFilter: _quickFilter,
                     selectedType: _selectedType,
@@ -589,7 +609,7 @@ class _BuildPokedexScreenState extends State<BuildPokedexScreen>
                     onReorder: dexProvider.reorderDirect,
                     onMoveStep: dexProvider.moveStep,
                     onJumpSlot: (zeroIdx, oneBasedTarget) {
-                      final entry = _cachedEntryMap[sequenceIds[zeroIdx]];
+                      final entry = effectiveEntryMap[sequenceIds[zeroIdx]];
                       final movedTo = dexProvider.moveToSlot(
                         zeroIdx,
                         oneBasedTarget,
@@ -602,17 +622,19 @@ class _BuildPokedexScreenState extends State<BuildPokedexScreen>
                     },
                     onToggleCursor: dexProvider.toggleInsertionCursor,
                     onRemoveAt: (zeroIdx) {
-                      final entry = _cachedEntryMap[sequenceIds[zeroIdx]];
+                      final entry = effectiveEntryMap[sequenceIds[zeroIdx]];
                       final removed = dexProvider.removeAt(zeroIdx);
                       if (removed != null && entry != null) {
                         _showSnack('Removed ${entry.name} from Regional Dex');
                       }
                     },
                     onOpenDetail: _openDetail,
+                    onEditTags: (entry) =>
+                        showEditDexTagsDialog(context, entry, dexProvider),
                     onGoToCatalog: () => _tabController.animateTo(1),
                   ),
                   RegionalDexCatalogTab(
-                    allCatalogEntries: _cachedCatalog,
+                    allCatalogEntries: effectiveCatalog,
                     inDexSlotMap: inDexSlotMap,
                     nextInsertSlotOneBased: dexProvider.nextInsertIndex + 1,
                     hasPinnedCursor: pinnedIdx != null,
@@ -638,11 +660,13 @@ class _BuildPokedexScreenState extends State<BuildPokedexScreen>
                       }
                     },
                     onOpenDetail: _openDetail,
+                    onEditTags: (entry) =>
+                        showEditDexTagsDialog(context, entry, dexProvider),
                   ),
                   RegionalDexAnalyticsTab(
+                    dexId: activeDex?.id ?? '',
                     sequenceEntries: sequenceEntries,
                     activeBstTier: _selectedBstTier,
-                    activeTypeFilter: _selectedType,
                     onTapBstTier: (tier) {
                       setState(() {
                         _selectedBstTier =
@@ -652,14 +676,7 @@ class _BuildPokedexScreenState extends State<BuildPokedexScreen>
                         _tabController.animateTo(0);
                       }
                     },
-                    onTapType: (type) {
-                      setState(() {
-                        _selectedType = _selectedType == type ? null : type;
-                      });
-                      if (_selectedType != null) {
-                        _tabController.animateTo(0);
-                      }
-                    },
+                    onOpenDetail: _openDetail,
                     onViewRegional: () {
                       setState(() {
                         _quickFilter = SequenceQuickFilter.regional;
@@ -672,6 +689,24 @@ class _BuildPokedexScreenState extends State<BuildPokedexScreen>
                       });
                       _tabController.animateTo(0);
                     },
+                    onTapStatSort: (statKey) {
+                      setState(() {
+                        _sortMode = SequenceSortModeX.fromStatKey(
+                          statKey,
+                          descending: true,
+                        );
+                      });
+                      _tabController.animateTo(0);
+                    },
+                    fetchSpecies: widget.fetchSpecies,
+                    fetchChain: widget.fetchChain,
+                    varietyToSpeciesId: widget.varietyToSpeciesId,
+                  ),
+                  RegionalDexNotesTab(
+                    dexId: activeDex?.id ?? '',
+                    dexName: activeDex?.name ?? 'My Regional Dex',
+                    initialNotes: activeDex?.notes ?? '',
+                    onNotesChanged: dexProvider.updateNotes,
                   ),
                 ],
               ),

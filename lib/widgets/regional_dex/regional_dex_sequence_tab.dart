@@ -9,8 +9,172 @@ enum SequenceSortMode {
   sequenceOrder,
   bstDesc,
   bstAsc,
+  hpDesc,
+  hpAsc,
+  attackDesc,
+  attackAsc,
+  defenseDesc,
+  defenseAsc,
+  spAttackDesc,
+  spAttackAsc,
+  spDefenseDesc,
+  spDefenseAsc,
+  speedDesc,
+  speedAsc,
   natIdAsc,
   nameAsc,
+}
+
+extension SequenceSortModeX on SequenceSortMode {
+  String? get statKey {
+    switch (this) {
+      case SequenceSortMode.hpDesc:
+      case SequenceSortMode.hpAsc:
+        return 'hp';
+      case SequenceSortMode.attackDesc:
+      case SequenceSortMode.attackAsc:
+        return 'attack';
+      case SequenceSortMode.defenseDesc:
+      case SequenceSortMode.defenseAsc:
+        return 'defense';
+      case SequenceSortMode.spAttackDesc:
+      case SequenceSortMode.spAttackAsc:
+        return 'special-attack';
+      case SequenceSortMode.spDefenseDesc:
+      case SequenceSortMode.spDefenseAsc:
+        return 'special-defense';
+      case SequenceSortMode.speedDesc:
+      case SequenceSortMode.speedAsc:
+        return 'speed';
+      default:
+        return null;
+    }
+  }
+
+  String? get statLabel {
+    switch (statKey) {
+      case 'hp':
+        return 'HP';
+      case 'attack':
+        return 'Attack';
+      case 'defense':
+        return 'Defense';
+      case 'special-attack':
+        return 'Sp. Atk';
+      case 'special-defense':
+        return 'Sp. Def';
+      case 'speed':
+        return 'Speed';
+      default:
+        return null;
+    }
+  }
+
+  String? get statShortLabel {
+    switch (statKey) {
+      case 'hp':
+        return 'HP';
+      case 'attack':
+        return 'ATK';
+      case 'defense':
+        return 'DEF';
+      case 'special-attack':
+        return 'SPA';
+      case 'special-defense':
+        return 'SPD';
+      case 'speed':
+        return 'SPE';
+      default:
+        return null;
+    }
+  }
+
+  bool get isDescending {
+    switch (this) {
+      case SequenceSortMode.bstDesc:
+      case SequenceSortMode.hpDesc:
+      case SequenceSortMode.attackDesc:
+      case SequenceSortMode.defenseDesc:
+      case SequenceSortMode.spAttackDesc:
+      case SequenceSortMode.spDefenseDesc:
+      case SequenceSortMode.speedDesc:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  bool get canToggleDirection =>
+      statKey != null ||
+      this == SequenceSortMode.bstDesc ||
+      this == SequenceSortMode.bstAsc;
+
+  SequenceSortMode get toggledDirection {
+    switch (this) {
+      case SequenceSortMode.bstDesc:
+        return SequenceSortMode.bstAsc;
+      case SequenceSortMode.bstAsc:
+        return SequenceSortMode.bstDesc;
+      case SequenceSortMode.hpDesc:
+        return SequenceSortMode.hpAsc;
+      case SequenceSortMode.hpAsc:
+        return SequenceSortMode.hpDesc;
+      case SequenceSortMode.attackDesc:
+        return SequenceSortMode.attackAsc;
+      case SequenceSortMode.attackAsc:
+        return SequenceSortMode.attackDesc;
+      case SequenceSortMode.defenseDesc:
+        return SequenceSortMode.defenseAsc;
+      case SequenceSortMode.defenseAsc:
+        return SequenceSortMode.defenseDesc;
+      case SequenceSortMode.spAttackDesc:
+        return SequenceSortMode.spAttackAsc;
+      case SequenceSortMode.spAttackAsc:
+        return SequenceSortMode.spAttackDesc;
+      case SequenceSortMode.spDefenseDesc:
+        return SequenceSortMode.spDefenseAsc;
+      case SequenceSortMode.spDefenseAsc:
+        return SequenceSortMode.spDefenseDesc;
+      case SequenceSortMode.speedDesc:
+        return SequenceSortMode.speedAsc;
+      case SequenceSortMode.speedAsc:
+        return SequenceSortMode.speedDesc;
+      default:
+        return this;
+    }
+  }
+
+  static SequenceSortMode fromStatKey(
+    String statKey, {
+    bool descending = true,
+  }) {
+    switch (statKey) {
+      case 'hp':
+        return descending ? SequenceSortMode.hpDesc : SequenceSortMode.hpAsc;
+      case 'attack':
+        return descending
+            ? SequenceSortMode.attackDesc
+            : SequenceSortMode.attackAsc;
+      case 'defense':
+        return descending
+            ? SequenceSortMode.defenseDesc
+            : SequenceSortMode.defenseAsc;
+      case 'special-attack':
+        return descending
+            ? SequenceSortMode.spAttackDesc
+            : SequenceSortMode.spAttackAsc;
+      case 'special-defense':
+        return descending
+            ? SequenceSortMode.spDefenseDesc
+            : SequenceSortMode.spDefenseAsc;
+      case 'speed':
+        return descending
+            ? SequenceSortMode.speedDesc
+            : SequenceSortMode.speedAsc;
+      default:
+        return SequenceSortMode.sequenceOrder;
+    }
+  }
 }
 
 enum SequenceQuickFilter {
@@ -53,6 +217,7 @@ class RegionalDexSequenceTab extends StatelessWidget {
   final ValueChanged<int> onToggleCursor;
   final ValueChanged<int> onRemoveAt;
   final ValueChanged<int> onOpenDetail;
+  final ValueChanged<CatalogPokemonEntry> onEditTags;
   final VoidCallback onGoToCatalog;
 
   const RegionalDexSequenceTab({
@@ -76,6 +241,7 @@ class RegionalDexSequenceTab extends StatelessWidget {
     required this.onToggleCursor,
     required this.onRemoveAt,
     required this.onOpenDetail,
+    required this.onEditTags,
     required this.onGoToCatalog,
   });
 
@@ -116,32 +282,45 @@ class RegionalDexSequenceTab extends StatelessWidget {
       rows.add(SequenceRowItem(entry: entry, zeroIndex: i, regId: i + 1));
     }
 
-    switch (sortMode) {
-      case SequenceSortMode.sequenceOrder:
-        break;
-      case SequenceSortMode.bstDesc:
-        rows.sort((a, b) {
-          final cmp = b.entry.bst.compareTo(a.entry.bst);
-          return cmp != 0 ? cmp : a.regId.compareTo(b.regId);
-        });
-        break;
-      case SequenceSortMode.bstAsc:
-        rows.sort((a, b) {
-          final cmp = a.entry.bst.compareTo(b.entry.bst);
-          return cmp != 0 ? cmp : a.regId.compareTo(b.regId);
-        });
-        break;
-      case SequenceSortMode.natIdAsc:
-        rows.sort((a, b) {
-          final natA = a.entry.natId ?? 999999;
-          final natB = b.entry.natId ?? 999999;
-          final cmp = natA.compareTo(natB);
-          return cmp != 0 ? cmp : a.regId.compareTo(b.regId);
-        });
-        break;
-      case SequenceSortMode.nameAsc:
-        rows.sort((a, b) => a.entry.name.compareTo(b.entry.name));
-        break;
+    final statKey = sortMode.statKey;
+    if (statKey != null) {
+      final desc = sortMode.isDescending;
+      rows.sort((a, b) {
+        final cmp = desc
+            ? b.entry.statValue(statKey).compareTo(a.entry.statValue(statKey))
+            : a.entry.statValue(statKey).compareTo(b.entry.statValue(statKey));
+        return cmp != 0 ? cmp : a.regId.compareTo(b.regId);
+      });
+    } else {
+      switch (sortMode) {
+        case SequenceSortMode.sequenceOrder:
+          break;
+        case SequenceSortMode.bstDesc:
+          rows.sort((a, b) {
+            final cmp = b.entry.bst.compareTo(a.entry.bst);
+            return cmp != 0 ? cmp : a.regId.compareTo(b.regId);
+          });
+          break;
+        case SequenceSortMode.bstAsc:
+          rows.sort((a, b) {
+            final cmp = a.entry.bst.compareTo(b.entry.bst);
+            return cmp != 0 ? cmp : a.regId.compareTo(b.regId);
+          });
+          break;
+        case SequenceSortMode.natIdAsc:
+          rows.sort((a, b) {
+            final natA = a.entry.natId ?? 999999;
+            final natB = b.entry.natId ?? 999999;
+            final cmp = natA.compareTo(natB);
+            return cmp != 0 ? cmp : a.regId.compareTo(b.regId);
+          });
+          break;
+        case SequenceSortMode.nameAsc:
+          rows.sort((a, b) => a.entry.name.compareTo(b.entry.name));
+          break;
+        default:
+          break;
+      }
     }
 
     return rows;
@@ -279,6 +458,54 @@ class RegionalDexSequenceTab extends StatelessWidget {
                               child: Text('Inspect: BST Low→High'),
                             ),
                             DropdownMenuItem(
+                              value: SequenceSortMode.hpDesc,
+                              child: Text('Inspect: HP High→Low'),
+                            ),
+                            DropdownMenuItem(
+                              value: SequenceSortMode.hpAsc,
+                              child: Text('Inspect: HP Low→High'),
+                            ),
+                            DropdownMenuItem(
+                              value: SequenceSortMode.attackDesc,
+                              child: Text('Inspect: Attack High→Low'),
+                            ),
+                            DropdownMenuItem(
+                              value: SequenceSortMode.attackAsc,
+                              child: Text('Inspect: Attack Low→High'),
+                            ),
+                            DropdownMenuItem(
+                              value: SequenceSortMode.defenseDesc,
+                              child: Text('Inspect: Defense High→Low'),
+                            ),
+                            DropdownMenuItem(
+                              value: SequenceSortMode.defenseAsc,
+                              child: Text('Inspect: Defense Low→High'),
+                            ),
+                            DropdownMenuItem(
+                              value: SequenceSortMode.spAttackDesc,
+                              child: Text('Inspect: Sp. Atk High→Low'),
+                            ),
+                            DropdownMenuItem(
+                              value: SequenceSortMode.spAttackAsc,
+                              child: Text('Inspect: Sp. Atk Low→High'),
+                            ),
+                            DropdownMenuItem(
+                              value: SequenceSortMode.spDefenseDesc,
+                              child: Text('Inspect: Sp. Def High→Low'),
+                            ),
+                            DropdownMenuItem(
+                              value: SequenceSortMode.spDefenseAsc,
+                              child: Text('Inspect: Sp. Def Low→High'),
+                            ),
+                            DropdownMenuItem(
+                              value: SequenceSortMode.speedDesc,
+                              child: Text('Inspect: Speed High→Low'),
+                            ),
+                            DropdownMenuItem(
+                              value: SequenceSortMode.speedAsc,
+                              child: Text('Inspect: Speed Low→High'),
+                            ),
+                            DropdownMenuItem(
                               value: SequenceSortMode.natIdAsc,
                               child: Text('Inspect: Nat. ID'),
                             ),
@@ -408,13 +635,57 @@ class RegionalDexSequenceTab extends StatelessWidget {
                         child: Text(
                           selectedBstTier != null
                               ? 'BST Tier: ${selectedBstTier!.label} (reordering paused)'
-                              : 'Filter or inspect sort active — drag & step reordering paused.',
+                              : sortMode.statLabel != null
+                                  ? 'Sorted by ${sortMode.statLabel} (${sortMode.isDescending ? 'High→Low' : 'Low→High'}) — reordering paused.'
+                                  : 'Filter or inspect sort active — drag & step reordering paused.',
                           style: const TextStyle(
                             color: AppColors.accent,
                             fontSize: 11,
                           ),
                         ),
                       ),
+                      if (sortMode.canToggleDirection) ...[
+                        const SizedBox(width: 4),
+                        InkWell(
+                          onTap: () =>
+                              onSortModeChanged(sortMode.toggledDirection),
+                          borderRadius: BorderRadius.circular(6),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.accent.withValues(alpha: 0.2),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: AppColors.accent.withValues(alpha: 0.6),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  sortMode.isDescending
+                                      ? Icons.arrow_downward_rounded
+                                      : Icons.arrow_upward_rounded,
+                                  size: 12,
+                                  color: AppColors.accent,
+                                ),
+                                const SizedBox(width: 2),
+                                Text(
+                                  sortMode.isDescending ? 'Desc' : 'Asc',
+                                  style: const TextStyle(
+                                    color: AppColors.accent,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                       TextButton(
                         onPressed: onResetView,
                         style: TextButton.styleFrom(
@@ -538,8 +809,6 @@ class RegionalDexSequenceTab extends StatelessWidget {
     final entry = item.entry;
     final isCursorRow = insertAfterSlotIndex == item.zeroIndex;
     final isHighlighted = highlightedPokemonId == entry.id;
-    final bstColor = bstTierColor(entry.bst);
-    final bstRatio = (entry.bst / 720).clamp(0.0, 1.0);
 
     return Card(
       key: ValueKey('seq_${entry.id}'),
@@ -661,47 +930,49 @@ class RegionalDexSequenceTab extends StatelessWidget {
                         const SizedBox(height: 4),
                         DexEntryBadgesRow(
                           entry: entry,
-                          highlightedType: selectedType,
-                          onTapType: (t) {
-                            onTypeFilterChanged(
-                              selectedType == t ? null : t,
-                            );
-                          },
+                          showTypes: false,
+                          onEditTags: () => onEditTags(entry),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(width: 6),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        '${entry.bst}',
-                        style: TextStyle(
-                          color: bstColor,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 13,
+                  if (sortMode.statKey != null) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.background,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.14),
                         ),
                       ),
-                      const Text(
-                        'BST',
-                        style: TextStyle(color: Colors.white54, fontSize: 9),
-                      ),
-                      const SizedBox(height: 3),
-                      SizedBox(
-                        width: 42,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(4),
-                          child: LinearProgressIndicator(
-                            value: bstRatio,
-                            minHeight: 4,
-                            backgroundColor: AppColors.background,
-                            valueColor: AlwaysStoppedAnimation<Color>(bstColor),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '${entry.statValue(sortMode.statKey!)}',
+                            style: const TextStyle(
+                              color: AppColors.accent,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13,
+                            ),
                           ),
-                        ),
+                          Text(
+                            sortMode.statShortLabel!,
+                            style: const TextStyle(
+                              color: Colors.white54,
+                              fontSize: 9,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ],
               ),
               const SizedBox(height: 6),

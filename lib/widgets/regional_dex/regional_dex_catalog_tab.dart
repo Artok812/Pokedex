@@ -18,6 +18,7 @@ class RegionalDexCatalogTab extends StatefulWidget {
   final ValueChanged<CatalogPokemonEntry> onInsertAtCursor;
   final ValueChanged<CatalogPokemonEntry> onJumpToExisting;
   final ValueChanged<int> onOpenDetail;
+  final ValueChanged<CatalogPokemonEntry> onEditTags;
 
   const RegionalDexCatalogTab({
     super.key,
@@ -29,6 +30,7 @@ class RegionalDexCatalogTab extends StatefulWidget {
     required this.onInsertAtCursor,
     required this.onJumpToExisting,
     required this.onOpenDetail,
+    required this.onEditTags,
   });
 
   @override
@@ -421,7 +423,10 @@ class _RegionalDexCatalogTabState extends State<RegionalDexCatalogTab> {
                           ],
                         ),
                         const SizedBox(height: 4),
-                        DexEntryBadgesRow(entry: entry),
+                        DexEntryBadgesRow(
+                          entry: entry,
+                          onEditTags: () => widget.onEditTags(entry),
+                        ),
                       ],
                     ),
                   ),

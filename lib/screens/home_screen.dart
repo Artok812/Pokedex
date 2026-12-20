@@ -176,7 +176,7 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
               _buildDrawerItem(
                 icon: Icons.auto_stories_rounded,
-                title: 'Build Pokédex',
+                title: 'Build Your Own Pokédex',
                 index: 10,
               ),
               _buildDrawerItem(

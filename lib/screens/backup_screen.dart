@@ -2856,6 +2856,14 @@ class _CompareChooseDialogState extends State<CompareChooseDialog> {
       if (target['name'] != compare['name']) {
         children.add(_buildDiffText('Dex Name', name, true));
       }
+      if ((target['notes'] ?? '') != (compare['notes'] ?? '')) {
+        final notesStr = (target['notes'] ?? '').toString();
+        children.add(_buildDiffText('Notes', notesStr.isEmpty ? '(Empty)' : notesStr, true));
+      }
+      if ((target['tagOverrides']?.toString() ?? '') != (compare['tagOverrides']?.toString() ?? '')) {
+        final overrides = target['tagOverrides'] as Map? ?? {};
+        children.add(_buildDiffText('Tag Overrides', '${overrides.length} edited entries', true));
+      }
       if (ids.length != compareIds.length || ids.toString() != compareIds.toString()) {
         children.add(Padding(
           padding: const EdgeInsets.only(top: 6),
@@ -2875,7 +2883,7 @@ class _CompareChooseDialogState extends State<CompareChooseDialog> {
           }).toList(),
         ));
       }
-      children.addAll(_buildUnhandleJsonDiffs(target, compare, {'name', 'pokemonIds'}));
+      children.addAll(_buildUnhandleJsonDiffs(target, compare, {'name', 'pokemonIds', 'notes', 'tagOverrides'}));
       if (children.isEmpty) {
         children.add(const Padding(
           padding: EdgeInsets.symmetric(vertical: 12),
