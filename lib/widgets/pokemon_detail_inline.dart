@@ -1,6 +1,9 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:http/http.dart' as http;
+import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import '../models/pokemon.dart';
 import '../models/pokemon_species.dart';
@@ -1119,6 +1122,7 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
         return Image.file(
           file,
           fit: fit,
+          filterQuality: FilterQuality.medium,
           errorBuilder:
               (context, error, stackTrace) => const Icon(
                 Icons.image_not_supported_rounded,
@@ -2406,6 +2410,7 @@ class _CustomImageViewerDialog extends StatefulWidget {
 class _CustomImageViewerDialogState extends State<_CustomImageViewerDialog> {
   String _activeArt = 'normal';
   int _currentImageIndex = 0;
+  bool _isDownloading = false;
   late PageController _dialogPageController;
 
   @override
@@ -2418,6 +2423,114 @@ class _CustomImageViewerDialogState extends State<_CustomImageViewerDialog> {
   void dispose() {
     _dialogPageController.dispose();
     super.dispose();
+  }
+
+  String _currentImageSource() {
+    if (widget.pokemon.isCustom && widget.allImages.isNotEmpty) {
+      return widget.allImages[_currentImageIndex];
+    }
+    if (widget.pokemon.isCustom) {
+      return widget.normalUrl;
+    }
+    return _activeArt == 'shiny' ? widget.shinyUrl : widget.normalUrl;
+  }
+
+  String _buildDownloadFileName(String source) {
+    final safeName = widget.pokemon.displayName
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    final baseName = safeName.isEmpty ? 'pokemon_${widget.pokemon.id}' : safeName;
+
+    String ext = '.png';
+    if (source.startsWith('http://') || source.startsWith('https://')) {
+      final parsedExt = p.extension(Uri.parse(source).path).toLowerCase();
+      if (parsedExt.isNotEmpty) ext = parsedExt;
+    } else {
+      final parsedExt = p.extension(source).toLowerCase();
+      if (parsedExt.isNotEmpty) ext = parsedExt;
+    }
+
+    if (widget.pokemon.isCustom) {
+      if (widget.allImages.length > 1) {
+        return '${baseName}_${_currentImageIndex + 1}$ext';
+      }
+      return '$baseName$ext';
+    }
+    return _activeArt == 'shiny' ? '${baseName}_shiny$ext' : '$baseName$ext';
+  }
+
+  Future<void> _downloadCurrentImage() async {
+    if (_isDownloading) return;
+    final source = _currentImageSource().trim();
+    if (source.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No image available to download.'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isDownloading = true);
+    try {
+      Uint8List bytes;
+      if (source.startsWith('http://') || source.startsWith('https://')) {
+        final response = await http.get(Uri.parse(source));
+        if (response.statusCode != 200) {
+          throw Exception('HTTP ${response.statusCode}');
+        }
+        bytes = response.bodyBytes;
+      } else {
+        final file = File(source);
+        if (!await file.exists()) {
+          throw Exception('Image file not found on device.');
+        }
+        bytes = await file.readAsBytes();
+      }
+
+      final fileName = _buildDownloadFileName(source);
+      final savedPath = await FilePicker.saveFile(
+        dialogTitle: 'Save full-resolution image',
+        fileName: fileName,
+        type: FileType.image,
+        bytes: bytes,
+      );
+
+      if (savedPath != null &&
+          !kIsWeb &&
+          !Platform.isAndroid &&
+          !Platform.isIOS) {
+        await File(savedPath).writeAsBytes(bytes);
+      }
+
+      if (!mounted) return;
+      if (savedPath != null) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text('Saved full-res image: $fileName'),
+              backgroundColor: AppColors.surface,
+            ),
+          );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text('Failed to download image: $e'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+    } finally {
+      if (mounted) {
+        setState(() => _isDownloading = false);
+      }
+    }
   }
 
   @override
@@ -2505,17 +2618,42 @@ class _CustomImageViewerDialogState extends State<_CustomImageViewerDialog> {
               ),
             ),
           ),
-          // Close button at top
+          // Download & Close buttons at top
           Positioned(
             top: MediaQuery.of(context).padding.top + 16,
             right: 16,
-            child: IconButton(
-              icon: const Icon(
-                Icons.close_rounded,
-                color: Colors.white,
-                size: 28,
-              ),
-              onPressed: () => Navigator.pop(context),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: 'Download full-res image',
+                  icon: _isDownloading
+                      ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.2,
+                          color: Colors.white,
+                        ),
+                      )
+                      : const Icon(
+                        Icons.download_rounded,
+                        color: Colors.white,
+                        size: 26,
+                      ),
+                  onPressed: _isDownloading ? null : _downloadCurrentImage,
+                ),
+                const SizedBox(width: 4),
+                IconButton(
+                  tooltip: 'Close',
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    color: Colors.white,
+                    size: 28,
+                  ),
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ],
             ),
           ),
           // Bottom Controls (Normal / Shiny toggles or custom image counts)

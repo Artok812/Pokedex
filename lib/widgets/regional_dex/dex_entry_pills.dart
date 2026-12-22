@@ -233,7 +233,10 @@ Future<void> showEditDexTagsDialog(
             child: const Text('Cancel'),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+            ),
             onPressed: () {
               dexProvider.setPokemonTags(
                 entry.id,

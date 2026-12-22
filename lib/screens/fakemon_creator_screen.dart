@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import '../models/pokemon.dart';
@@ -230,17 +231,15 @@ class _FakemonCreatorScreenState extends State<FakemonCreatorScreen> {
 
     try {
       final picker = ImagePicker();
-      final List<XFile> images = await picker.pickMultiImage(
-        maxWidth: 800,
-        maxHeight: 800,
-        imageQuality: 85,
-      );
+      final List<XFile> images = await picker.pickMultiImage();
 
       if (images.isNotEmpty) {
         final List<String> paths = [];
         final appDir = await getApplicationDocumentsDirectory();
         for (final image in images) {
-          final fileName = 'fakemon_artwork_${DateTime.now().millisecondsSinceEpoch}_${paths.length}.png';
+          final rawExt = p.extension(image.path).toLowerCase();
+          final ext = rawExt.isNotEmpty ? rawExt : '.png';
+          final fileName = 'fakemon_artwork_${DateTime.now().millisecondsSinceEpoch}_${paths.length}$ext';
           final savedFile = await File(image.path).copy('${appDir.path}/$fileName');
           paths.add(savedFile.path);
         }

@@ -33,8 +33,8 @@ class OfflineImage extends StatelessWidget {
             width: width,
             height: height,
             fit: fit,
-            memCacheWidth: useArtwork ? null : 150,
-            memCacheHeight: useArtwork ? null : 150,
+            filterQuality: FilterQuality.medium,
+            memCacheWidth: useArtwork ? null : 300,
             placeholder: (context, url) => _buildPlaceholder(),
             errorWidget: (context, url, error) => _buildErrorExclamation(),
           );
@@ -46,8 +46,8 @@ class OfflineImage extends StatelessWidget {
               width: width,
               height: height,
               fit: fit,
-              cacheWidth: useArtwork ? null : 150,
-              cacheHeight: useArtwork ? null : 150,
+              filterQuality: FilterQuality.medium,
+              cacheWidth: useArtwork ? null : 300,
               errorBuilder: (context, error, stackTrace) => _buildErrorExclamation(),
             );
           }

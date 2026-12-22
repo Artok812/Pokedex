@@ -379,7 +379,10 @@ class RegionalDexSequenceTab extends StatelessWidget {
             child: const Text('Cancel'),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+            ),
             onPressed: () {
               final parsed = int.tryParse(controller.text.trim());
               Navigator.pop(ctx, parsed);
