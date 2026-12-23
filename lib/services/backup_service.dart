@@ -1,9 +1,32 @@
 import 'dart:convert';
 import 'dart:io';
-import 'package:hive_flutter/hive_flutter.dart';
-import 'package:path_provider/path_provider.dart';
+import 'package:archive/archive_io.dart';
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
+import 'package:hive_flutter/hive_flutter.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'logger_service.dart';
+
+/// Top-level helper for isolate-based JSON decode + signature verification.
+Map<String, dynamic>? _verifyAndParseBackupJsonIsolate(String content) {
+  return BackupService.verifyAndParseBackupContent(content);
+}
+
+/// Top-level helper to read only `backup.json` from a zip archive on a
+/// background isolate without loading any `images/*` entries into RAM.
+String? _readManifestFromZipIsolate(String zipPath) {
+  final input = InputFileStream(zipPath);
+  try {
+    final archive = ZipDecoder().decodeStream(input);
+    final manifest = archive.findFile(BackupService.zipManifestName);
+    if (manifest == null) return null;
+    final bytes = manifest.content as List<int>;
+    return utf8.decode(bytes);
+  } finally {
+    input.closeSync();
+  }
+}
 
 enum SyncState {
   appOnly,      // Item exists in local Hive box but not in backup JSON
@@ -78,9 +101,8 @@ class SyncItem {
   }
 
   static void _normalizeItemForComparison(Map map) {
-    map.remove('custom_image_base64');
     map.remove('custom_image_filename');
-    map.remove('additional_images_backup');
+    map.remove('additional_images_filenames');
 
     if (map['sprites'] is Map) {
       final sprites = map['sprites'] as Map;
@@ -90,7 +112,7 @@ class SyncItem {
           final official = other['official-artwork'] as Map;
           final frontDefault = official['front_default']?.toString() ?? '';
           if (frontDefault.isNotEmpty) {
-            official['front_default'] = Uri.parse(frontDefault).pathSegments.where((s) => s.isNotEmpty).last;
+            official['front_default'] = p.basename(frontDefault);
           }
         }
       }
@@ -100,8 +122,7 @@ class SyncItem {
       final normalized = list.map((item) {
         final str = item.toString();
         if (str.isEmpty) return str;
-        final segments = Uri.parse(str).pathSegments.where((s) => s.isNotEmpty).toList();
-        return segments.isNotEmpty ? segments.last : str;
+        return p.basename(str);
       }).toList();
       map['customImages'] = normalized;
     }
@@ -195,6 +216,9 @@ class BackupService {
   }
 
   static const String _metadataBoxName = 'backup_metadata_box';
+  static const String defaultZipFileName = 'pokedex_backup.zip';
+  static const String zipManifestName = 'backup.json';
+  static const String zipImagesPrefix = 'images/';
 
   /// Cleans up any hidden Android MediaStore trash files (.trashed-*-pokedex_backup.json) created when overwriting files.
   static Future<void> cleanTrashedBackupFiles(Directory parentDir) async {
@@ -219,18 +243,138 @@ class BackupService {
     }
   }
 
-  /// Resolves the absolute path to the backup JSON file.
+  /// Resolves the absolute path to the active `pokedex_backup.zip` file.
   static Future<String> getSyncFilePath() async {
     final chosenPath = await getChosenBackupJsonPath();
-    if (chosenPath != null && chosenPath.isNotEmpty) {
+    if (chosenPath != null &&
+        chosenPath.isNotEmpty &&
+        chosenPath.toLowerCase().endsWith('.zip')) {
       return chosenPath;
     }
     final customDir = await getCustomBackupDirectory();
     if (customDir != null && customDir.isNotEmpty) {
-      return '$customDir/pokedex_backup.json';
+      return p.join(customDir, defaultZipFileName);
     }
     final appDir = await getApplicationDocumentsDirectory();
-    return '${appDir.path}/pokedex_backup.json';
+    return p.join(appDir.path, defaultZipFileName);
+  }
+
+  /// Collects every image filename referenced by Fakemon entries in [boxesData]
+  /// so unreferenced images are garbage-collected when saving or deleting.
+  static Set<String> _collectReferencedImageFilenames(Map<String, dynamic> boxesData) {
+    final refs = <String>{};
+    final fakemonMap = boxesData['fakemon_box'];
+    if (fakemonMap is! Map) return refs;
+
+    for (final entry in fakemonMap.entries) {
+      if (entry.key == '__order__') continue;
+      final raw = entry.value;
+      if (raw is! String) continue;
+      try {
+        final data = jsonDecode(raw);
+        if (data is! Map) continue;
+        final primary = data['custom_image_filename']?.toString();
+        if (primary != null && primary.isNotEmpty) {
+          refs.add(primary);
+        }
+        final extras = data['additional_images_filenames'];
+        if (extras is List) {
+          for (final fn in extras) {
+            final s = fn?.toString() ?? '';
+            if (s.isNotEmpty) refs.add(s);
+          }
+        }
+      } catch (_) {}
+    }
+    return refs;
+  }
+
+  /// Writes [payload] (signed `backup.json`) and referenced images into
+  /// [targetZipPath] using an atomic temp-file swap.
+  static Future<void> _writeZipBackup({
+    required String targetZipPath,
+    required Map<String, dynamic> payload,
+    required Map<String, String> newLocalImagePathsByFilename,
+    String? sourceZipPathToCopyFrom,
+  }) async {
+    final targetFile = File(targetZipPath);
+    if (!await targetFile.parent.exists()) {
+      await targetFile.parent.create(recursive: true);
+    }
+
+    final boxesData = payload['boxes'] as Map<String, dynamic>? ?? {};
+    final referencedFilenames = _collectReferencedImageFilenames(boxesData);
+
+    final tempZipPath = '$targetZipPath.tmp';
+    final tempFile = File(tempZipPath);
+    if (await tempFile.exists()) {
+      await tempFile.delete();
+    }
+
+    final output = OutputFileStream(tempZipPath);
+    final encoder = ZipEncoder();
+    InputFileStream? existingZipInput;
+    Archive? existingArchive;
+
+    try {
+      if (sourceZipPathToCopyFrom != null &&
+          await File(sourceZipPathToCopyFrom).exists()) {
+        existingZipInput = InputFileStream(sourceZipPathToCopyFrom);
+        existingArchive = ZipDecoder().decodeStream(existingZipInput);
+      }
+
+      encoder.startEncode(output);
+
+      // 1. Write lightweight signed backup.json (deflated)
+      payload['version'] = 2;
+      payload['timestamp'] = DateTime.now().toIso8601String();
+      payload.remove('signature');
+      payload['signature'] = _generateSignature(payload);
+
+      final manifestBytes = utf8.encode(jsonEncode(payload));
+      encoder.add(ArchiveFile.bytes(zipManifestName, manifestBytes));
+
+      // 2. Write each referenced full-res image once (stored without recompression)
+      final writtenFilenames = <String>{};
+
+      for (final filename in referencedFilenames) {
+        if (!writtenFilenames.add(filename)) continue;
+        final zipEntryName = '$zipImagesPrefix$filename';
+
+        // Prefer newly saved local file
+        final localPath = newLocalImagePathsByFilename[filename];
+        if (localPath != null) {
+          final localFile = File(localPath);
+          if (await localFile.exists()) {
+            final bytes = await localFile.readAsBytes();
+            encoder.add(
+              ArchiveFile.noCompress(zipEntryName, bytes.length, bytes),
+            );
+            continue;
+          }
+        }
+
+        // Reuse existing entry from previous zip backup
+        final existingEntry = existingArchive?.findFile(zipEntryName);
+        if (existingEntry != null) {
+          final bytes = existingEntry.content as List<int>;
+          encoder.add(
+            ArchiveFile.noCompress(zipEntryName, bytes.length, bytes),
+          );
+        }
+      }
+
+      encoder.endEncode();
+    } finally {
+      existingZipInput?.closeSync();
+      output.closeSync();
+    }
+
+    if (await targetFile.exists()) {
+      await targetFile.delete();
+    }
+    await tempFile.rename(targetZipPath);
+    await cleanTrashedBackupFiles(targetFile.parent);
   }
 
   /// Parses the backup JSON string content, verifies its signature, and returns the payload if valid.
@@ -262,21 +406,40 @@ class BackupService {
     }
   }
 
-  /// Loads and parses the backup JSON file. Returns null if it doesn't exist or is invalid.
+  /// Loads and parses the active `.zip` backup payload.
+  /// Only `backup.json` is decoded on a background isolate; images are never
+  /// loaded into memory until restored.
   static Future<Map<String, dynamic>?> loadBackupPayload() async {
     try {
       final path = await getSyncFilePath();
-      final file = File(path);
-      if (!await file.exists()) {
-        return null;
-      }
-      final content = await file.readAsString();
-      return verifyAndParseBackupContent(content);
+      if (!await File(path).exists()) return null;
+      return await loadBackupPayloadFromFile(path);
     } catch (e, stackTrace) {
       if (e is FileSystemException && (e.osError?.errorCode == 13 || e.toString().contains('Permission denied'))) {
         LoggerService.warning('BackupService: Access to backup file denied (Permission Denied). Path: ${e.path}');
       } else {
         LoggerService.error('BackupService.loadBackupPayload error', e, stackTrace);
+      }
+      return null;
+    }
+  }
+
+  /// Parses and verifies a `.zip` backup file path.
+  static Future<Map<String, dynamic>?> loadBackupPayloadFromFile(String path) async {
+    try {
+      if (!path.toLowerCase().endsWith('.zip')) return null;
+      final file = File(path);
+      if (!await file.exists()) return null;
+
+      final content = await compute(_readManifestFromZipIsolate, path);
+      if (content == null || content.isEmpty) return null;
+
+      return await compute(_verifyAndParseBackupJsonIsolate, content);
+    } catch (e, stackTrace) {
+      if (e is FileSystemException && (e.osError?.errorCode == 13 || e.toString().contains('Permission denied'))) {
+        LoggerService.warning('BackupService: Access to backup file denied (Permission Denied). Path: ${e.path}');
+      } else {
+        LoggerService.error('BackupService.loadBackupPayloadFromFile error', e, stackTrace);
       }
       return null;
     }
@@ -419,27 +582,29 @@ class BackupService {
         await file.parent.create(recursive: true);
       }
       
-      Map<String, dynamic> payload;
-      if (await file.exists()) {
-        final content = await file.readAsString();
-        payload = jsonDecode(content) as Map<String, dynamic>;
-      } else {
-        payload = {
-          'version': 1,
-          'timestamp': DateTime.now().toIso8601String(),
-          'boxes': {
-            'teams_box': {},
-            'rosters_box': {},
-            'regional_dexes_box': {},
-            'fakemon_box': {},
-            'custom_moves_box': {},
-            'custom_abilities_box': {},
-          },
-        };
-      }
+      final targetZipPath = await getSyncFilePath();
+      final sourceZipPath =
+          await File(targetZipPath).exists() ? targetZipPath : null;
 
-      final boxesData = payload['boxes'] as Map<String, dynamic>? ?? {};
+      final loaded =
+          sourceZipPath != null ? await loadBackupPayloadFromFile(sourceZipPath) : null;
+      final Map<String, dynamic> payload = loaded ?? {
+        'version': 2,
+        'timestamp': DateTime.now().toIso8601String(),
+        'boxes': {
+          'teams_box': {},
+          'rosters_box': {},
+          'regional_dexes_box': {},
+          'fakemon_box': {},
+          'custom_moves_box': {},
+          'custom_abilities_box': {},
+        },
+      };
+
+      final boxesData = Map<String, dynamic>.from(payload['boxes'] as Map? ?? {});
       payload['boxes'] = boxesData;
+
+      final newLocalImagePaths = <String, String>{};
 
       for (final item in items) {
         if (!Hive.isBoxOpen(item.boxName)) {
@@ -455,42 +620,50 @@ class BackupService {
               final other = sprites['other'] as Map<String, dynamic>? ?? {};
               final official = other['official-artwork'] as Map<String, dynamic>? ?? {};
               final artworkUrl = official['front_default'] as String?;
+              String? primaryFilename;
+
               if (artworkUrl != null &&
                   artworkUrl.isNotEmpty &&
                   !artworkUrl.startsWith('http://') &&
                   !artworkUrl.startsWith('https://')) {
-                final file = File(artworkUrl);
-                if (await file.exists()) {
-                  final bytes = await file.readAsBytes();
-                  data['custom_image_base64'] = base64Encode(bytes);
-                  data['custom_image_filename'] = file.uri.pathSegments.last;
+                final imgFile = File(artworkUrl);
+                if (await imgFile.exists()) {
+                  primaryFilename = p.basename(artworkUrl);
+                  newLocalImagePaths[primaryFilename] = artworkUrl;
+                  data['custom_image_filename'] = primaryFilename;
                 }
               }
+              data.remove('custom_image_base64');
 
-              // Backup additional images
+              // Deduplicated additional gallery image filenames
               final customImages = data['customImages'] as List?;
               if (customImages != null && customImages.isNotEmpty) {
-                final List<Map<String, dynamic>> additionalImagesBackup = [];
+                final seenNames = <String>{};
+                final additionalFilenames = <String>[];
                 for (final path in customImages) {
-                  if (path is String && path.isNotEmpty && !path.startsWith('http://') && !path.startsWith('https://')) {
-                    final file = File(path);
-                    if (await file.exists()) {
-                      final bytes = await file.readAsBytes();
-                      additionalImagesBackup.add({
-                        'base64': base64Encode(bytes),
-                        'filename': file.uri.pathSegments.last,
-                      });
+                  if (path is String &&
+                      path.isNotEmpty &&
+                      !path.startsWith('http://') &&
+                      !path.startsWith('https://')) {
+                    final imgFile = File(path);
+                    if (await imgFile.exists()) {
+                      final fn = p.basename(path);
+                      newLocalImagePaths[fn] = path;
+                      if (seenNames.add(fn)) {
+                        additionalFilenames.add(fn);
+                      }
                     }
                   }
                 }
-                if (additionalImagesBackup.isNotEmpty) {
-                  data['additional_images_backup'] = additionalImagesBackup;
+                if (additionalFilenames.isNotEmpty) {
+                  data['additional_images_filenames'] = additionalFilenames;
                 }
               }
+              data.remove('additional_images_backup');
 
               localVal = jsonEncode(data);
             } catch (e, stackTrace) {
-              LoggerService.error('Failed to embed base64 image in backup', e, stackTrace);
+              LoggerService.error('Failed to index image for zip backup', e, stackTrace);
             }
           }
           final boxMap = Map<String, dynamic>.from(boxesData[item.boxName] as Map? ?? {});
@@ -534,18 +707,16 @@ class BackupService {
         boxesData[boxName] = boxMap;
       }
 
-      payload['timestamp'] = DateTime.now().toIso8601String();
-      payload.remove('signature');
-      
-      final signature = _generateSignature(payload);
-      payload['signature'] = signature;
-      
-      await file.writeAsString(jsonEncode(payload));
-      await cleanTrashedBackupFiles(file.parent);
+      await _writeZipBackup(
+        targetZipPath: targetZipPath,
+        payload: payload,
+        newLocalImagePathsByFilename: newLocalImagePaths,
+        sourceZipPathToCopyFrom: sourceZipPath,
+      );
 
       final metaBox = Hive.box<String>(_metadataBoxName);
       await metaBox.put('last_backup_time', payload['timestamp']);
-      await metaBox.put('last_saved_path', path);
+      await metaBox.put('last_saved_path', targetZipPath);
       
       for (final boxName in boxesToBackup) {
         final boxMap = Map<String, dynamic>.from(boxesData[boxName] as Map? ?? {});
@@ -565,11 +736,35 @@ class BackupService {
     }
   }
 
-  /// Imports selected items from the backup JSON payload into local Hive boxes.
+  /// Imports selected items from the active `.zip` backup into local Hive
+  /// boxes, extracting only the needed full-res images from `images/`.
   static Future<bool> loadIntoApp(List<SyncItem> items, Map<String, dynamic> payload) async {
     await _ensureInit();
+    InputFileStream? zipInput;
+    Archive? zipArchive;
     try {
       final boxesData = payload['boxes'] as Map<String, dynamic>? ?? {};
+      final needsZipExtraction = items.any((i) => i.boxName == 'fakemon_box');
+      if (needsZipExtraction) {
+        final zipPath = await getSyncFilePath();
+        if (await File(zipPath).exists()) {
+          zipInput = InputFileStream(zipPath);
+          zipArchive = ZipDecoder().decodeStream(zipInput);
+        }
+      }
+
+      Future<String?> extractImageFromZip(String filename, Directory appDir) async {
+        final entry = zipArchive?.findFile('$zipImagesPrefix$filename');
+        if (entry == null) return null;
+        final bytes = entry.content as List<int>;
+        final localPath = p.join(appDir.path, 'custom_sprites', filename);
+        final file = File(localPath);
+        if (!await file.parent.exists()) {
+          await file.parent.create(recursive: true);
+        }
+        await file.writeAsBytes(bytes);
+        return localPath;
+      }
 
       for (final item in items) {
         final boxMap = boxesData[item.boxName] as Map? ?? {};
@@ -586,62 +781,48 @@ class BackupService {
             if (item.boxName == 'fakemon_box') {
               try {
                 final Map<String, dynamic> data = jsonDecode(remoteVal);
-                
-                // Restore primary image
-                final base64String = data['custom_image_base64'] as String?;
-                if (base64String != null && base64String.isNotEmpty) {
-                  final bytes = base64Decode(base64String);
+                // Restore primary image from zip
+                String? restoredPrimaryPath;
+                final primaryFilename = data['custom_image_filename'] as String?;
+                if (primaryFilename != null && primaryFilename.isNotEmpty) {
                   final appDir = await getApplicationDocumentsDirectory();
-                  final filename = data['custom_image_filename'] ?? 'fakemon_${item.id}.png';
-                  final localPath = '${appDir.path}/custom_sprites/$filename';
-                  final file = File(localPath);
-                  if (!await file.parent.exists()) {
-                    await file.parent.create(recursive: true);
-                  }
-                  await file.writeAsBytes(bytes);
-                  
+                  restoredPrimaryPath = await extractImageFromZip(primaryFilename, appDir);
+                }
+
+                if (restoredPrimaryPath != null) {
                   final sprites = Map<String, dynamic>.from(data['sprites'] as Map? ?? {});
                   final other = Map<String, dynamic>.from(sprites['other'] as Map? ?? {});
                   final official = Map<String, dynamic>.from(other['official-artwork'] as Map? ?? {});
-                  official['front_default'] = localPath;
+                  official['front_default'] = restoredPrimaryPath;
                   other['official-artwork'] = official;
                   sprites['other'] = other;
                   data['sprites'] = sprites;
-                  
-                  data.remove('custom_image_base64');
-                  data.remove('custom_image_filename');
                 }
+                data.remove('custom_image_filename');
 
-                // Restore additional images
-                final additionalImagesBackup = data['additional_images_backup'] as List?;
-                if (additionalImagesBackup != null && additionalImagesBackup.isNotEmpty) {
-                  final List<String> restoredPaths = [];
+                // Restore additional images from zip
+                final additionalFilenames = data['additional_images_filenames'] as List?;
+                final List<String> restoredPaths = [];
+                if (additionalFilenames != null && additionalFilenames.isNotEmpty) {
                   final appDir = await getApplicationDocumentsDirectory();
-                  for (final imgData in additionalImagesBackup) {
-                    if (imgData is Map) {
-                      final base64Str = imgData['base64'] as String?;
-                      final filename = imgData['filename'] as String?;
-                      if (base64Str != null && base64Str.isNotEmpty && filename != null) {
-                        final bytes = base64Decode(base64Str);
-                        final localPath = '${appDir.path}/custom_sprites/$filename';
-                        final file = File(localPath);
-                        if (!await file.parent.exists()) {
-                          await file.parent.create(recursive: true);
-                        }
-                        await file.writeAsBytes(bytes);
-                        restoredPaths.add(localPath);
+                  for (final rawFn in additionalFilenames) {
+                    final fn = rawFn?.toString() ?? '';
+                    if (fn.isNotEmpty) {
+                      final restored = await extractImageFromZip(fn, appDir);
+                      if (restored != null) {
+                        restoredPaths.add(restored);
                       }
                     }
                   }
-                  if (restoredPaths.isNotEmpty) {
-                    data['customImages'] = restoredPaths;
-                  }
-                  data.remove('additional_images_backup');
                 }
+                if (restoredPaths.isNotEmpty) {
+                  data['customImages'] = restoredPaths;
+                }
+                data.remove('additional_images_filenames');
 
                 remoteVal = jsonEncode(data);
               } catch (e, stackTrace) {
-                LoggerService.error('Failed to restore base64 image from backup', e, stackTrace);
+                LoggerService.error('Failed to restore image from backup', e, stackTrace);
               }
             }
 
@@ -714,6 +895,8 @@ class BackupService {
     } catch (e, stackTrace) {
       LoggerService.error('BackupService.loadIntoApp error', e, stackTrace);
       return false;
+    } finally {
+      zipInput?.closeSync();
     }
   }
 
@@ -758,25 +941,27 @@ class BackupService {
     }
   }
 
-  /// Deletes selected items from the backup JSON file.
+  /// Deletes selected items from the backup archive and prunes any unreferenced
+  /// images so disk usage shrinks immediately.
   static Future<bool> deleteFromBackup(List<SyncItem> items) async {
     await _ensureInit();
     try {
-      final path = await getSyncFilePath();
-      final file = File(path);
-      if (!await file.exists()) return false;
+      final targetZipPath = await getSyncFilePath();
+      if (!await File(targetZipPath).exists()) return false;
 
-      final content = await file.readAsString();
-      final Map<String, dynamic> payload = jsonDecode(content);
-      final boxesData = payload['boxes'] as Map<String, dynamic>? ?? {};
+      final payload = await loadBackupPayloadFromFile(targetZipPath);
+      if (payload == null) return false;
+      final boxesData = Map<String, dynamic>.from(payload['boxes'] as Map? ?? {});
+      payload['boxes'] = boxesData;
 
       for (final item in items) {
-        final boxMap = boxesData[item.boxName] as Map? ?? {};
+        final boxMap = Map<String, dynamic>.from(boxesData[item.boxName] as Map? ?? {});
         boxMap.remove(item.id);
+        boxesData[item.boxName] = boxMap;
       }
 
       for (final boxName in _orderedBoxNames) {
-        final boxMap = boxesData[boxName] as Map? ?? {};
+        final boxMap = Map<String, dynamic>.from(boxesData[boxName] as Map? ?? {});
         final orderKey = _orderKeyForBox(boxName)!;
         final orderStr = boxMap[orderKey] as String?;
         if (orderStr != null) {
@@ -790,15 +975,15 @@ class BackupService {
             }
           } catch (_) {}
         }
+        boxesData[boxName] = boxMap;
       }
 
-      payload['timestamp'] = DateTime.now().toIso8601String();
-      payload.remove('signature');
-      
-      final signature = _generateSignature(payload);
-      payload['signature'] = signature;
-      
-      await file.writeAsString(jsonEncode(payload));
+      await _writeZipBackup(
+        targetZipPath: targetZipPath,
+        payload: payload,
+        newLocalImagePathsByFilename: const {},
+        sourceZipPathToCopyFrom: targetZipPath,
+      );
 
       final metaBox = Hive.box<String>(_metadataBoxName);
       await metaBox.put('last_backup_time', payload['timestamp']);

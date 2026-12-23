@@ -24,12 +24,10 @@ class BackupScreen extends StatefulWidget {
 class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderStateMixin {
   bool _isLoading = false;
   String? _lastBackupTime;
-  String? _customBackupDirectory;
   String _resolvedBackupFilePath = '';
   List<SyncItem> _syncItems = [];
   final Set<String> _selectedItemIds = {};
-  bool _isCustomDirectoryInaccessible = false;
-  String? _chosenBackupJsonPath;
+  String? _chosenBackupZipPath;
 
   late TabController _tabController;
 
@@ -49,13 +47,7 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
   Future<void> _loadSyncItems() async {
     setState(() => _isLoading = true);
     try {
-      final customDir = await BackupService.getCustomBackupDirectory();
-      final chosenJsonPath = await BackupService.getChosenBackupJsonPath();
-      bool isInaccessible = false;
-      if (customDir != null) {
-        isInaccessible = !await BackupService.isDirectoryAccessible(customDir);
-      }
-
+      final chosenZipPath = await BackupService.getChosenBackupJsonPath();
       final items = await BackupService.getSyncItems();
       final lastTime = await BackupService.getLastBackupTime();
       final path = await BackupService.getSyncFilePath();
@@ -64,10 +56,11 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
         setState(() {
           _syncItems = items;
           _lastBackupTime = lastTime;
-          _customBackupDirectory = customDir;
-          _chosenBackupJsonPath = chosenJsonPath;
+          _chosenBackupZipPath =
+              (chosenZipPath != null && chosenZipPath.toLowerCase().endsWith('.zip'))
+                  ? chosenZipPath
+                  : null;
           _resolvedBackupFilePath = path;
-          _isCustomDirectoryInaccessible = isInaccessible;
           // Clean up selection
           _selectedItemIds.removeWhere((id) => !items.any((i) => i.id == id));
           _isLoading = false;
@@ -257,7 +250,7 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
     try {
       final result = await FilePicker.pickFiles(
         type: FileType.custom,
-        allowedExtensions: ['json'],
+        allowedExtensions: ['zip'],
       );
       if (result == null || result.files.isEmpty) return;
 
@@ -270,7 +263,7 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
 
       final filename = pickedFile.name;
       if (filename.startsWith('.trashed') || pickedFile.path!.contains('.trashed')) {
-        throw 'The selected file is a temporary Android OS system file ($filename). Please select your main "pokedex_backup.json" file instead.';
+        throw 'The selected file is a temporary Android OS system file ($filename). Please select your main "pokedex_backup.zip" file instead.';
       }
 
       final file = File(pickedFile.path!);
@@ -278,18 +271,12 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
         throw 'The selected file does not exist.';
       }
 
-      final content = await file.readAsString();
-      if (content.isEmpty) {
-        throw 'The selected file is empty.';
-      }
-
-      // Verify the signature and structure
-      final payload = BackupService.verifyAndParseBackupContent(content);
+      // Verify the ZIP archive signature and structure on a background isolate
+      final payload = await BackupService.loadBackupPayloadFromFile(pickedFile.path!);
       if (payload == null) {
-        throw 'Invalid backup file or signature mismatch. The file may have been modified or tampered with.';
+        throw 'Invalid backup ZIP file or signature mismatch. The file may have been modified or corrupted.';
       }
 
-      // Set the chosen JSON path
       await BackupService.setChosenBackupJsonPath(pickedFile.path!);
       
       await _loadSyncItems();
@@ -298,7 +285,7 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: const Text('Successfully selected and active backup JSON!'),
+            content: const Text('Successfully selected backup ZIP file!'),
             backgroundColor: Colors.greenAccent[700],
             behavior: SnackBarBehavior.floating,
           ),
@@ -339,7 +326,7 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
     _reloadProviders();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: const Text('Reverted back to fallback backup folder.'),
+        content: const Text('Reverted back to default app backup ZIP.'),
         backgroundColor: Colors.greenAccent[700],
         behavior: SnackBarBehavior.floating,
       ),
@@ -533,82 +520,6 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
     }
   }
 
-  Future<void> _handleChangeLocation() async {
-    try {
-      final path = await FilePicker.getDirectoryPath();
-      if (!mounted) return;
-      if (path != null) {
-        final accessible = await BackupService.isDirectoryAccessible(path);
-        if (!accessible) {
-          if (!mounted) return;
-          showDialog(
-            context: context,
-            builder: (context) => AlertDialog(
-              backgroundColor: const Color(0xFF1E1E2E),
-              title: const Text('Access Denied', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
-              content: const Text(
-                'The selected directory is not writeable. Due to Android\'s Scoped Storage security restrictions, direct file access is blocked for shared directories like Documents or Downloads.\n\nPlease select an app-specific directory or use the Default Folder.',
-                style: TextStyle(color: Colors.white70, height: 1.4),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
-                ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                  onPressed: () async {
-                    Navigator.pop(context);
-                    await BackupService.setCustomBackupDirectory(null);
-                    _loadSyncItems();
-                  },
-                  child: const Text('Use Default Folder', style: TextStyle(color: Colors.white)),
-                ),
-              ],
-            ),
-          );
-          return;
-        }
-
-        await BackupService.setCustomBackupDirectory(path);
-        if (!mounted) return;
-        _loadSyncItems();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Backup folder set to: $path'),
-            backgroundColor: Colors.amber[700],
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to select directory: $e'),
-          backgroundColor: Colors.redAccent,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    }
-  }
-
-  Future<void> _handleResetLocation() async {
-    await BackupService.setCustomBackupDirectory(null);
-    if (!mounted) return;
-    _loadSyncItems();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Text('Backup folder reset to default location.'),
-        backgroundColor: Colors.greenAccent[700],
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-  }
-
   Color _getStateColor(SyncState state) {
     switch (state) {
       case SyncState.appOnly:
@@ -783,75 +694,6 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
     );
   }
 
-  Widget _buildWarningBanner() {
-    if (!_isCustomDirectoryInaccessible) return const SizedBox.shrink();
-    return Container(
-      margin: const EdgeInsets.only(bottom: 20),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.redAccent.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.redAccent.withValues(alpha: 0.25)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Row(
-            children: [
-              Icon(Icons.warning_amber_rounded, color: Colors.redAccent, size: 24),
-              SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'Backup Folder Access Denied',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'The custom folder "${_customBackupDirectory ?? ''}" is not writeable or readable. Android Scoped Storage restricts direct file access to shared folders like Documents.',
-            style: TextStyle(
-              color: Colors.grey[300],
-              fontSize: 12,
-              height: 1.4,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              TextButton(
-                style: TextButton.styleFrom(
-                  foregroundColor: Colors.white70,
-                  textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                ),
-                onPressed: _handleChangeLocation,
-                child: const Text('Choose Other Folder'),
-              ),
-              const SizedBox(width: 8),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.redAccent.withValues(alpha: 0.2),
-                  foregroundColor: Colors.redAccent,
-                  shadowColor: Colors.transparent,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                ),
-                onPressed: _handleResetLocation,
-                child: const Text('Use Default Folder', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildOverviewTab(
     List<SyncItem> appOnlyItems,
     List<SyncItem> backupOnlyItems,
@@ -873,7 +715,6 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildWarningBanner(),
           // Visual Status Dashboard Card
           Container(
             width: double.infinity,
@@ -1685,7 +1526,7 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
   }
 
   Widget _buildSettingsTab() {
-    final bool isJsonFileActive = _chosenBackupJsonPath != null;
+    final bool isZipFileActive = _chosenBackupZipPath != null;
 
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
@@ -1693,21 +1534,20 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildWarningBanner(),
           const Text(
-            'PRIMARY BACKUP FILE PATH',
+            'BACKUP ZIP FILE',
             style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.white38, letterSpacing: 1.5),
           ),
           const SizedBox(height: 14),
 
-          // Primary: Active JSON File Card
+          // Active Backup ZIP File Card
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: isJsonFileActive ? 0.04 : 0.02),
+              color: Colors.white.withValues(alpha: isZipFileActive ? 0.04 : 0.02),
               borderRadius: BorderRadius.circular(20),
               border: Border.all(
-                color: isJsonFileActive
+                color: isZipFileActive
                     ? AppColors.primary.withValues(alpha: 0.3)
                     : Colors.white.withValues(alpha: 0.06),
               ),
@@ -1719,14 +1559,14 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     const Text(
-                      'Chosen Backup JSON File',
+                      'Active Backup ZIP',
                       style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
                     ),
-                    if (isJsonFileActive)
+                    if (isZipFileActive)
                       GestureDetector(
                         onTap: _handleUnchooseBackupJson,
                         child: const Text(
-                          'Unchoose JSON',
+                          'Use Default',
                           style: TextStyle(color: Colors.redAccent, fontSize: 12, fontWeight: FontWeight.bold),
                         ),
                       ),
@@ -1742,145 +1582,8 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
                         shape: BoxShape.circle,
                       ),
                       child: Icon(
-                        isJsonFileActive ? Icons.file_present_rounded : Icons.file_open_outlined,
-                        color: isJsonFileActive ? AppColors.accent : Colors.white38,
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (isJsonFileActive) ...[
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              margin: const EdgeInsets.only(bottom: 4),
-                              decoration: BoxDecoration(
-                                color: Colors.greenAccent[700]!.withValues(alpha: 0.15),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: Text(
-                                'ACTIVE (PRECEDES FOLDER)',
-                                style: TextStyle(color: Colors.greenAccent[400], fontSize: 8, fontWeight: FontWeight.w800),
-                              ),
-                            ),
-                            Text(
-                              _chosenBackupJsonPath!,
-                              style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ] else ...[
-                            const Text(
-                              'No custom JSON file chosen',
-                              style: TextStyle(color: Colors.white38, fontSize: 13, fontStyle: FontStyle.italic),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Reads & writes to the fallback folder below.',
-                              style: TextStyle(color: Colors.grey[500], fontSize: 10),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    if (!isJsonFileActive) ...[
-                      const SizedBox(width: 10),
-                      Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          onTap: _handleChooseBackupJson,
-                          borderRadius: BorderRadius.circular(12),
-                          child: Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: AppColors.primary.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
-                            ),
-                            child: const Icon(
-                              Icons.file_open_rounded,
-                              color: AppColors.accent,
-                              size: 20,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 24),
-          const Text(
-            'FALLBACK BACKUP DIRECTORY',
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.white38, letterSpacing: 1.5),
-          ),
-          const SizedBox(height: 14),
-
-          // Fallback settings card
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: isJsonFileActive ? 0.005 : 0.02),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.white.withValues(alpha: isJsonFileActive ? 0.02 : 0.06)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (isJsonFileActive) ...[
-                  Row(
-                    children: [
-                      const Icon(Icons.info_outline_rounded, size: 12, color: Colors.orangeAccent),
-                      const SizedBox(width: 6),
-                      Text(
-                        'BYPASSED (Syncing with JSON file above)',
-                        style: TextStyle(color: Colors.orangeAccent[200], fontSize: 9, fontWeight: FontWeight.bold),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                ],
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Fallback Folder Destination',
-                      style: TextStyle(
-                        color: isJsonFileActive ? Colors.white30 : Colors.white70,
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    if (_customBackupDirectory != null)
-                      GestureDetector(
-                        onTap: _handleResetLocation,
-                        child: Text(
-                          'Use Default Folder',
-                          style: TextStyle(
-                            color: isJsonFileActive ? Colors.white24 : AppColors.accent,
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.04),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        _customBackupDirectory != null ? Icons.folder_rounded : Icons.share_rounded,
-                        color: isJsonFileActive ? Colors.white24 : Colors.white70,
+                        Icons.archive_rounded,
+                        color: isZipFileActive ? AppColors.accent : Colors.white54,
                         size: 20,
                       ),
                     ),
@@ -1890,19 +1593,17 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            _customBackupDirectory ?? 'Default System Documents Directory',
-                            style: TextStyle(
-                              color: isJsonFileActive ? Colors.white30 : Colors.white,
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold,
-                            ),
+                            isZipFileActive
+                                ? _chosenBackupZipPath!
+                                : 'Default app backup (pokedex_backup.zip)',
+                            style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
                           const SizedBox(height: 4),
                           Text(
                             _resolvedBackupFilePath,
-                            style: TextStyle(color: isJsonFileActive ? Colors.white12 : Colors.grey[500], fontSize: 10),
+                            style: TextStyle(color: Colors.grey[500], fontSize: 10),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -1913,24 +1614,18 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
                     Material(
                       color: Colors.transparent,
                       child: InkWell(
-                        onTap: _handleChangeLocation,
+                        onTap: _handleChooseBackupJson,
                         borderRadius: BorderRadius.circular(12),
                         child: Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: isJsonFileActive
-                                ? Colors.white.withValues(alpha: 0.02)
-                                : AppColors.primary.withValues(alpha: 0.15),
+                            color: AppColors.primary.withValues(alpha: 0.15),
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: isJsonFileActive
-                                  ? Colors.white12
-                                  : AppColors.primary.withValues(alpha: 0.3),
-                            ),
+                            border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
                           ),
-                          child: Icon(
-                            Icons.folder_open_outlined,
-                            color: isJsonFileActive ? Colors.white30 : AppColors.accent,
+                          child: const Icon(
+                            Icons.file_open_rounded,
+                            color: AppColors.accent,
                             size: 20,
                           ),
                         ),
@@ -1955,7 +1650,7 @@ class _BackupScreenState extends State<BackupScreen> with SingleTickerProviderSt
               border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
             ),
             child: const Text(
-              'Synchronization works by comparing unique identifiers of your teams, rosters, custom Fakemon, custom moves, and custom abilities between the application database and the backup JSON file.\n\nItems that match in contents are marked "Up to Date". If they are only on your phone or in the file, you can copy them over individually or in bulk. If the same item has been modified in both locations, a "Compare" button will let you review details side-by-side and choose which version to retain.',
+              'Synchronization works by comparing unique identifiers of your teams, rosters, regional dexes, custom Fakemon, custom moves, and custom abilities between the app database and your backup ZIP file (pokedex_backup.zip).\n\nItems that match in contents are marked "Up to Date". If they are only on your phone or in the file, you can copy them over individually or in bulk. If the same item has been modified in both locations, a "Compare" button lets you review details side-by-side and choose which version to keep.',
               style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.5),
             ),
           )

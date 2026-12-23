@@ -425,7 +425,51 @@ class _BuildPokedexScreenState extends State<BuildPokedexScreen>
       ),
       body: SafeArea(
         bottom: true,
-        child: Column(
+        child: activeDex == null
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.auto_stories_outlined,
+                        size: 56,
+                        color: Colors.grey[600],
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'No Regional Pokédex Yet',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Create a custom Regional Pokédex to start adding official Pokémon and Fakemon.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.grey[400],
+                          fontSize: 13,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                        ),
+                        onPressed: () => _showCreateOrRenameDialog(),
+                        icon: const Icon(Icons.add_rounded),
+                        label: const Text('Create New Dex'),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : Column(
           children: [
             // Active Regional Dex Switcher Strip
             Padding(
@@ -455,7 +499,7 @@ class _BuildPokedexScreenState extends State<BuildPokedexScreen>
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          activeDex?.name ?? 'My Regional Dex',
+                          activeDex.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -661,16 +705,14 @@ class _BuildPokedexScreenState extends State<BuildPokedexScreen>
                       }
                     },
                     onJumpToExisting: (entry) {
-                      if (activeDex != null) {
-                        _jumpToExistingInSequence(entry, activeDex);
-                      }
+                      _jumpToExistingInSequence(entry, activeDex);
                     },
                     onOpenDetail: _openDetail,
                     onEditTags: (entry) =>
                         showEditDexTagsDialog(context, entry, dexProvider),
                   ),
                   RegionalDexAnalyticsTab(
-                    dexId: activeDex?.id ?? '',
+                    dexId: activeDex.id,
                     sequenceEntries: sequenceEntries,
                     activeBstTier: _selectedBstTier,
                     onTapBstTier: (tier) {
@@ -709,9 +751,9 @@ class _BuildPokedexScreenState extends State<BuildPokedexScreen>
                     varietyToSpeciesId: widget.varietyToSpeciesId,
                   ),
                   RegionalDexNotesTab(
-                    dexId: activeDex?.id ?? '',
-                    dexName: activeDex?.name ?? 'My Regional Dex',
-                    initialNotes: activeDex?.notes ?? '',
+                    dexId: activeDex.id,
+                    dexName: activeDex.name,
+                    initialNotes: activeDex.notes,
                     onNotesChanged: dexProvider.updateNotes,
                   ),
                 ],

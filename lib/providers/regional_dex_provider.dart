@@ -38,10 +38,7 @@ class RegionalDexProvider with ChangeNotifier {
   void _loadDexes() {
     _dexes = _storage.loadAllDexes();
     if (_dexes.isEmpty) {
-      final defaultDex = RegionalDex(name: 'My Regional Dex');
-      _dexes.add(defaultDex);
-      _activeDexId = defaultDex.id;
-      _storage.saveDex(defaultDex);
+      _activeDexId = null;
     } else if (_activeDexId == null || !_dexes.any((d) => d.id == _activeDexId)) {
       _activeDexId = _dexes.first.id;
     }
@@ -98,11 +95,7 @@ class RegionalDexProvider with ChangeNotifier {
     }
     _storage.deleteDex(id);
     _storage.saveDexOrder(_dexes.map((d) => d.id).toList());
-    if (_dexes.isEmpty) {
-      createDex('My Regional Dex');
-    } else {
-      notifyListeners();
-    }
+    notifyListeners();
   }
 
   /// Handles Flutter's ReorderableListView convention where [newIndex] > [oldIndex]

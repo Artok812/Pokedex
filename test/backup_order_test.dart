@@ -100,13 +100,13 @@ void main() {
     final success = await BackupService.saveToBackup(fakemonItems);
     expect(success, isTrue);
 
-    // Check backup file content
-    final backupFile = File('$backupDir/pokedex_backup.json');
+    // Check backup file content (ZIP v2 archive)
+    final backupFile = File('$backupDir/pokedex_backup.zip');
     expect(await backupFile.exists(), isTrue);
 
-    final backupContent = await backupFile.readAsString();
-    final Map<String, dynamic> decodedBackup = jsonDecode(backupContent);
-    final backupFakemonBox = decodedBackup['boxes']['fakemon_box'] as Map<String, dynamic>;
+    final decodedBackup = await BackupService.loadBackupPayload();
+    expect(decodedBackup, isNotNull);
+    final backupFakemonBox = decodedBackup!['boxes']['fakemon_box'] as Map<String, dynamic>;
     
     // Verify backup contains items and order key
     expect(backupFakemonBox.containsKey('-1'), isTrue);
@@ -150,9 +150,9 @@ void main() {
     final deleteBackupSuccess = await BackupService.deleteFromBackup([itemToDelete]);
     expect(deleteBackupSuccess, isTrue);
 
-    final updatedBackupContent = await backupFile.readAsString();
-    final Map<String, dynamic> decodedBackup2 = jsonDecode(updatedBackupContent);
-    final backupFakemonBox2 = decodedBackup2['boxes']['fakemon_box'] as Map<String, dynamic>;
+    final decodedBackup2 = await BackupService.loadBackupPayload();
+    expect(decodedBackup2, isNotNull);
+    final backupFakemonBox2 = decodedBackup2!['boxes']['fakemon_box'] as Map<String, dynamic>;
     
     expect(backupFakemonBox2.containsKey('-1'), isFalse);
     expect(backupFakemonBox2.containsKey('-2'), isTrue);
@@ -160,5 +160,59 @@ void main() {
     
     final backupOrder2 = jsonDecode(backupFakemonBox2['__order__']) as List;
     expect(backupOrder2, equals([-2]), reason: 'Deleted Fakemon -1 should be removed from remote __order__ in backup file');
+  });
+
+  test('ZIP backup stores full-res images deduplicated without base64 bloat and prunes on delete', () async {
+    final fakemonBox = Hive.box<String>('fakemon_box');
+    final imgDir = Directory('${tempDir.path}/src_images')..createSync(recursive: true);
+    final primaryFile = File('${imgDir.path}/hero_art.png');
+    final extraFile = File('${imgDir.path}/alt_art.png');
+    final primaryBytes = List<int>.generate(2048, (i) => i % 251);
+    final extraBytes = List<int>.generate(1024, (i) => (i * 7) % 251);
+    await primaryFile.writeAsBytes(primaryBytes);
+    await extraFile.writeAsBytes(extraBytes);
+
+    final fm = Pokemon(
+      id: -50,
+      speciesId: -50,
+      name: 'Zipmon',
+      types: const ['electric'],
+      stats: const {'hp': 80, 'attack': 80, 'defense': 80, 'special-attack': 80, 'special-defense': 80, 'speed': 80},
+      spriteUrl: primaryFile.path,
+      artworkUrl: primaryFile.path,
+      shinyArtworkUrl: null,
+      homeArtworkUrl: primaryFile.path,
+      abilities: const ['static'],
+      moves: const [],
+      height: 10,
+      weight: 100,
+      isCustom: true,
+      customImages: [primaryFile.path, extraFile.path],
+    );
+    await fakemonBox.put('-50', jsonEncode(fm.toJson()));
+
+    final items = await BackupService.getSyncItems();
+    final fmItem = items.firstWhere((i) => i.id == '-50');
+    expect(await BackupService.saveToBackup([fmItem]), isTrue);
+
+    final zipFile = File('$backupDir/pokedex_backup.zip');
+    expect(await zipFile.exists(), isTrue);
+
+    final payload = await BackupService.loadBackupPayload();
+    expect(payload, isNotNull);
+    final rawEntry = payload!['boxes']['fakemon_box']['-50'] as String;
+    final entryMap = jsonDecode(rawEntry) as Map<String, dynamic>;
+    expect(entryMap.containsKey('custom_image_base64'), isFalse);
+    expect(entryMap.containsKey('additional_images_backup'), isFalse);
+    expect(entryMap['custom_image_filename'], 'hero_art.png');
+    expect(entryMap['additional_images_filenames'], ['hero_art.png', 'alt_art.png']);
+
+    // Delete from backup -> unreferenced image entries are pruned
+    expect(await BackupService.deleteFromBackup([fmItem]), isTrue);
+    final afterDeletePayload = await BackupService.loadBackupPayload();
+    expect(
+      (afterDeletePayload!['boxes']['fakemon_box'] as Map).containsKey('-50'),
+      isFalse,
+    );
   });
 }

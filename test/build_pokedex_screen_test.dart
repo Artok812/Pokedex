@@ -161,7 +161,7 @@ void main() {
 
   test('RegionalDexProvider sequence operations & instant auto-save', () async {
     final provider = RegionalDexProvider();
-    expect(provider.dexes, isNotEmpty);
+    expect(provider.dexes, isEmpty);
 
     provider.createDex('Kanto-North Dex');
     expect(provider.activeDex?.name, 'Kanto-North Dex');
@@ -257,6 +257,7 @@ void main() {
     final dexProvider = RegionalDexProvider(
       storage: _InMemoryRegionalDexStorage(),
     );
+    dexProvider.createDex('Test Dex');
 
     const officialStats = {
       25: 320,
@@ -580,6 +581,7 @@ void main() {
 
     final dexStorage = _InMemoryRegionalDexStorage();
     final dexProvider = RegionalDexProvider(storage: dexStorage);
+    dexProvider.createDex('Analytics Dex');
     for (final e in entries) {
       dexProvider.appendPokemon(e.id);
     }
@@ -696,6 +698,7 @@ void main() {
     final dexProvider = RegionalDexProvider(
       storage: _InMemoryRegionalDexStorage(),
     );
+    dexProvider.createDex('Speed Dex');
     dexProvider.appendPokemon(25); // Pikachu: speed 90
     dexProvider.appendPokemon(26); // Raichu: speed 110
     dexProvider.appendPokemon(10167); // Galarian Weezing: speed 60
