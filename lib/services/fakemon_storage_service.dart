@@ -1,16 +1,19 @@
 import 'dart:convert';
 import 'package:hive_flutter/hive_flutter.dart';
 import '../models/pokemon.dart';
+import '../models/fake_shiny_entry.dart';
 
 class FakemonStorageService {
   static const String _fakemonBox = 'fakemon_box';
   static const String _customMovesBox = 'custom_moves_box';
   static const String _customAbilitiesBox = 'custom_abilities_box';
+  static const String _fakeShiniesBox = 'fake_shinies_box';
 
   static Future<void> init() async {
     await Hive.openBox<String>(_fakemonBox);
     await Hive.openBox<String>(_customMovesBox);
     await Hive.openBox<String>(_customAbilitiesBox);
+    await Hive.openBox<String>(_fakeShiniesBox);
   }
 
   static Future<void> saveFakemonOrder(List<int> ids) async {
@@ -193,6 +196,52 @@ class FakemonStorageService {
   static Future<void> deleteCustomAbility(String name) async {
     final box = Hive.box<String>(_customAbilitiesBox);
     await box.delete(name.toLowerCase().trim());
+  }
+
+  // --- Fake Shiny images storage (official Pokémon only) ---
+  static Future<void> saveFakeShinyEntry(FakeShinyEntry entry) async {
+    if (!Hive.isBoxOpen(_fakeShiniesBox)) {
+      await Hive.openBox<String>(_fakeShiniesBox);
+    }
+    final box = Hive.box<String>(_fakeShiniesBox);
+    await box.put(entry.pokemonId.toString(), jsonEncode(entry.toJson()));
+  }
+
+  static FakeShinyEntry? getFakeShinyEntry(int pokemonId) {
+    if (!Hive.isBoxOpen(_fakeShiniesBox)) return null;
+    final box = Hive.box<String>(_fakeShiniesBox);
+    final data = box.get(pokemonId.toString());
+    if (data == null) return null;
+    try {
+      return FakeShinyEntry.fromJson(jsonDecode(data) as Map<String, dynamic>);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static List<FakeShinyEntry> loadAllFakeShinyEntries() {
+    if (!Hive.isBoxOpen(_fakeShiniesBox)) return [];
+    final box = Hive.box<String>(_fakeShiniesBox);
+    final list = <FakeShinyEntry>[];
+    for (final key in box.keys) {
+      final data = box.get(key);
+      if (data == null) continue;
+      try {
+        list.add(
+          FakeShinyEntry.fromJson(jsonDecode(data) as Map<String, dynamic>),
+        );
+      } catch (_) {
+        // ignore corrupted data
+      }
+    }
+    list.sort((a, b) => a.pokemonId.compareTo(b.pokemonId));
+    return list;
+  }
+
+  static Future<void> deleteFakeShinyEntry(int pokemonId) async {
+    if (!Hive.isBoxOpen(_fakeShiniesBox)) return;
+    final box = Hive.box<String>(_fakeShiniesBox);
+    await box.delete(pokemonId.toString());
   }
 
   static Future<void> updateCustomMove(String oldName, Map<String, dynamic> newMove) async {

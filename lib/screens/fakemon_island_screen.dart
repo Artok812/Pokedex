@@ -1,9 +1,15 @@
+import 'dart:io';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/pokemon.dart';
+import '../models/fake_shiny_entry.dart';
 import '../providers/roster_provider.dart';
 import '../services/fakemon_storage_service.dart';
+import '../widgets/dialogs/fake_shiny_editor_dialog.dart';
+import '../widgets/dialogs/pokemon_image_viewer_dialog.dart';
 import '../widgets/offline_image.dart';
 import '../widgets/type_badge.dart';
 import '../utils/app_colors.dart';
@@ -25,11 +31,12 @@ class _FakemonIslandScreenState extends State<FakemonIslandScreen> with SingleTi
   List<Pokemon> _fakemonList = [];
   List<Map<String, dynamic>> _customMovesList = [];
   List<Map<String, dynamic>> _customAbilitiesList = [];
+  List<FakeShinyEntry> _fakeShiniesList = [];
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 4, vsync: this);
     _tabController.addListener(() {
       setState(() {}); // Rebuild to update floating action button
     });
@@ -46,6 +53,7 @@ class _FakemonIslandScreenState extends State<FakemonIslandScreen> with SingleTi
     _fakemonList = FakemonStorageService.loadAllFakemon();
     _customMovesList = FakemonStorageService.loadAllCustomMoves();
     _customAbilitiesList = FakemonStorageService.loadAllCustomAbilities();
+    _fakeShiniesList = FakemonStorageService.loadAllFakeShinyEntries();
   }
 
   @override
@@ -67,6 +75,7 @@ class _FakemonIslandScreenState extends State<FakemonIslandScreen> with SingleTi
       _fakemonList = FakemonStorageService.loadAllFakemon();
       _customMovesList = FakemonStorageService.loadAllCustomMoves();
       _customAbilitiesList = FakemonStorageService.loadAllCustomAbilities();
+      _fakeShiniesList = FakemonStorageService.loadAllFakeShinyEntries();
     });
   }
 
@@ -438,6 +447,7 @@ class _FakemonIslandScreenState extends State<FakemonIslandScreen> with SingleTi
             Tab(icon: Icon(Icons.catching_pokemon), text: 'Pokémon'),
             Tab(icon: Icon(Icons.bolt_rounded), text: 'Moves'),
             Tab(icon: Icon(Icons.star_rounded), text: 'Abilities'),
+            Tab(icon: Icon(Icons.auto_awesome_rounded), text: 'Shinies'),
           ],
         ),
       ),
@@ -448,6 +458,7 @@ class _FakemonIslandScreenState extends State<FakemonIslandScreen> with SingleTi
           _buildPokemonTab(),
           _buildMovesTab(),
           _buildAbilitiesTab(),
+          _buildFakeShiniesTab(),
         ],
       ),
     );
@@ -479,9 +490,233 @@ class _FakemonIslandScreenState extends State<FakemonIslandScreen> with SingleTi
           label: const Text('Create Ability', style: TextStyle(fontWeight: FontWeight.bold)),
           onPressed: _showCreateAbilityDialog,
         );
+      case 3:
+        return FloatingActionButton(
+          backgroundColor: AppColors.primary,
+          foregroundColor: Colors.black,
+          tooltip: 'Add fake shiny images',
+          onPressed: _openFakeShinyEditor,
+          child: const Icon(Icons.add),
+        );
       default:
         return null;
     }
+  }
+
+  Future<void> _openFakeShinyEditor({FakeShinyEntry? entry}) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => FakeShinyEditorDialog(initialEntry: entry),
+    );
+    if (saved == true) {
+      _loadData();
+    }
+  }
+
+  void _deleteFakeShiny(FakeShinyEntry entry) {
+    final displayName = formatPokemonName(entry.pokemonName);
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text('Delete Fake Shinies', style: TextStyle(color: Colors.white)),
+        content: Text(
+          'Remove custom shiny settings and images for $displayName?',
+          style: const TextStyle(color: Colors.white70),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+            onPressed: () async {
+              await FakemonStorageService.deleteFakeShinyEntry(entry.pokemonId);
+              if (!context.mounted) return;
+              Navigator.pop(context);
+              _loadData();
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Removed fake shinies for $displayName.')),
+              );
+            },
+            child: const Text('Delete', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFakeShinyImageWidget(String path) {
+    if (path.startsWith('http://') || path.startsWith('https://')) {
+      return CachedNetworkImage(
+        imageUrl: path,
+        fit: BoxFit.contain,
+        placeholder: (_, __) => const Center(
+          child: CircularProgressIndicator(color: AppColors.primary),
+        ),
+        errorWidget: (_, __, ___) => const Icon(
+          Icons.image_not_supported_rounded,
+          color: Colors.grey,
+          size: 80,
+        ),
+      );
+    } else if (!kIsWeb) {
+      final file = File(path);
+      if (file.existsSync()) {
+        return Image.file(
+          file,
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.high,
+          isAntiAlias: true,
+        );
+      }
+    }
+    return const Icon(
+      Icons.image_not_supported_rounded,
+      color: Colors.grey,
+      size: 80,
+    );
+  }
+
+  void _openFakeShinyArtViewer(FakeShinyEntry entry) {
+    final normalUrl =
+        'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${entry.pokemonId}.png';
+    final shinyUrl =
+        'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/shiny/${entry.pokemonId}.png';
+
+    final stubPokemon = Pokemon(
+      id: entry.pokemonId,
+      speciesId: entry.pokemonId,
+      name: entry.pokemonName,
+      types: const [],
+      stats: const {},
+      spriteUrl: normalUrl,
+      artworkUrl: normalUrl,
+      shinyArtworkUrl: shinyUrl,
+      homeArtworkUrl: '',
+      abilities: const [],
+      moves: const [],
+      height: 0,
+      weight: 0,
+    );
+
+    showGeneralDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Close',
+      barrierColor: Colors.black.withValues(alpha: 0.95),
+      transitionDuration: const Duration(milliseconds: 200),
+      pageBuilder: (context, anim1, anim2) {
+        return PokemonImageViewerDialog(
+          pokemon: stubPokemon,
+          imageWidget: CachedNetworkImage(
+            imageUrl: normalUrl,
+            fit: BoxFit.contain,
+            placeholder: (_, __) => const Center(
+              child: CircularProgressIndicator(color: AppColors.primary),
+            ),
+            errorWidget: (_, __, ___) => const Icon(
+              Icons.image_not_supported_rounded,
+              color: Colors.grey,
+              size: 80,
+            ),
+          ),
+          isShinyAvailable: true,
+          normalUrl: normalUrl,
+          shinyUrl: shinyUrl,
+          allImages: const [],
+          fakeShinyImages: entry.images,
+          includeOfficialShiny: !entry.hideOfficialShiny,
+          officialShinyIndex: entry.officialShinyIndex,
+          buildImageWidget: _buildFakeShinyImageWidget,
+        );
+      },
+    );
+  }
+
+  Widget _buildFakeShiniesTab() {
+    if (_fakeShiniesList.isEmpty) {
+      return _buildEmptyState(
+        Icons.auto_awesome_rounded,
+        'No Fake Shinies Yet',
+        'Assign custom shiny images to official Pokémon without duplicating them as Fakemon. You can also hide the official shiny art. These changes only appear when opened from this tab.',
+        _openFakeShinyEditor,
+        'Add Fake Shiny',
+      );
+    }
+
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+      itemCount: _fakeShiniesList.length,
+      itemBuilder: (context, index) {
+        final entry = _fakeShiniesList[index];
+        final officialArtUrl =
+            'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${entry.pokemonId}.png';
+        final displayName = formatPokemonName(entry.pokemonName);
+
+        final subtitleParts = <String>[
+          '${entry.images.length} custom ${entry.images.length == 1 ? 'image' : 'images'}',
+          if (entry.hideOfficialShiny) 'Official shiny removed',
+        ];
+
+        return Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.grey[850]!, width: 1.5),
+          ),
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            onTap: () => _openFakeShinyArtViewer(entry),
+            leading: SizedBox(
+              width: 52,
+              height: 52,
+              child: CachedNetworkImage(
+                imageUrl: officialArtUrl,
+                fit: BoxFit.contain,
+                errorWidget: (_, __, ___) => const Icon(
+                  Icons.catching_pokemon,
+                  color: Colors.grey,
+                  size: 32,
+                ),
+              ),
+            ),
+            title: Text(
+              displayName,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 16,
+              ),
+            ),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                subtitleParts.join(' • '),
+                style: TextStyle(color: Colors.grey[400], fontSize: 12),
+              ),
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.edit_rounded, color: Colors.white70, size: 20),
+                  tooltip: 'Edit fake shinies',
+                  onPressed: () => _openFakeShinyEditor(entry: entry),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent, size: 20),
+                  tooltip: 'Delete fake shinies',
+                  onPressed: () => _deleteFakeShiny(entry),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   Widget _buildPokemonTab() {
