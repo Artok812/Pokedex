@@ -74,9 +74,11 @@ class TeamSelectorSheet {
                         child: ReorderableListView.builder(
                           shrinkWrap: true,
                           itemCount: teams.length,
-                          onReorder: (oldIndex, newIndex) {
+                          onReorderItem: (oldIndex, newIndex) {
+                            final adjusted =
+                                oldIndex < newIndex ? newIndex + 1 : newIndex;
                             setModalState(() {
-                              teamProvider.reorderTeams(oldIndex, newIndex);
+                              teamProvider.reorderTeams(oldIndex, adjusted);
                             });
                           },
                           itemBuilder: (context, index) {

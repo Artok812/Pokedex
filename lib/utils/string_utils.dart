@@ -68,3 +68,14 @@ String formatGeneralName(String name) {
       .map((w) => w.isEmpty ? '' : w[0].toUpperCase() + w.substring(1))
       .join(' ');
 }
+
+/// Normalizes a Pokémon display or raw name into a consistent lowercase slug
+/// for cross-referencing official entries and custom Fakemon.
+String normalizePokemonSlug(String name) {
+  return name
+      .toLowerCase()
+      .trim()
+      .replaceAll(RegExp(r'\s+'), '-')
+      .replaceAll('.', '')
+      .replaceAll("'", '');
+}

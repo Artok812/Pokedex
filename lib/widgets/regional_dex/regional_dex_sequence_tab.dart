@@ -6,174 +6,72 @@ import '../../widgets/type_badge.dart';
 import 'dex_entry_pills.dart';
 
 enum SequenceSortMode {
-  sequenceOrder,
-  bstDesc,
-  bstAsc,
-  hpDesc,
-  hpAsc,
-  attackDesc,
-  attackAsc,
-  defenseDesc,
-  defenseAsc,
-  spAttackDesc,
-  spAttackAsc,
-  spDefenseDesc,
-  spDefenseAsc,
-  speedDesc,
-  speedAsc,
-  natIdAsc,
-  nameAsc,
+  sequenceOrder(),
+  bstDesc(isDescending: true, displayLabel: 'Inspect: BST High→Low'),
+  bstAsc(displayLabel: 'Inspect: BST Low→High'),
+  hpDesc(statKey: 'hp', statLabel: 'HP', statShortLabel: 'HP', isDescending: true),
+  hpAsc(statKey: 'hp', statLabel: 'HP', statShortLabel: 'HP'),
+  attackDesc(statKey: 'attack', statLabel: 'Attack', statShortLabel: 'ATK', isDescending: true),
+  attackAsc(statKey: 'attack', statLabel: 'Attack', statShortLabel: 'ATK'),
+  defenseDesc(statKey: 'defense', statLabel: 'Defense', statShortLabel: 'DEF', isDescending: true),
+  defenseAsc(statKey: 'defense', statLabel: 'Defense', statShortLabel: 'DEF'),
+  spAttackDesc(statKey: 'special-attack', statLabel: 'Sp. Atk', statShortLabel: 'SPA', isDescending: true),
+  spAttackAsc(statKey: 'special-attack', statLabel: 'Sp. Atk', statShortLabel: 'SPA'),
+  spDefenseDesc(statKey: 'special-defense', statLabel: 'Sp. Def', statShortLabel: 'SPD', isDescending: true),
+  spDefenseAsc(statKey: 'special-defense', statLabel: 'Sp. Def', statShortLabel: 'SPD'),
+  speedDesc(statKey: 'speed', statLabel: 'Speed', statShortLabel: 'SPE', isDescending: true),
+  speedAsc(statKey: 'speed', statLabel: 'Speed', statShortLabel: 'SPE'),
+  natIdAsc(displayLabel: 'Inspect: Nat. ID'),
+  nameAsc(displayLabel: 'Inspect: Name A→Z');
+
+  final String? statKey;
+  final String? statLabel;
+  final String? statShortLabel;
+  final bool isDescending;
+  final String? _displayLabel;
+
+  const SequenceSortMode({
+    this.statKey,
+    this.statLabel,
+    this.statShortLabel,
+    this.isDescending = false,
+    String? displayLabel,
+  }) : _displayLabel = displayLabel;
+
+  String get dropdownLabel {
+    if (_displayLabel != null) return _displayLabel;
+    if (statLabel != null) {
+      return 'Inspect: $statLabel ${isDescending ? 'High→Low' : 'Low→High'}';
+    }
+    return 'Sequence Order (#001→#N)';
+  }
 }
 
 extension SequenceSortModeX on SequenceSortMode {
-  String? get statKey {
-    switch (this) {
-      case SequenceSortMode.hpDesc:
-      case SequenceSortMode.hpAsc:
-        return 'hp';
-      case SequenceSortMode.attackDesc:
-      case SequenceSortMode.attackAsc:
-        return 'attack';
-      case SequenceSortMode.defenseDesc:
-      case SequenceSortMode.defenseAsc:
-        return 'defense';
-      case SequenceSortMode.spAttackDesc:
-      case SequenceSortMode.spAttackAsc:
-        return 'special-attack';
-      case SequenceSortMode.spDefenseDesc:
-      case SequenceSortMode.spDefenseAsc:
-        return 'special-defense';
-      case SequenceSortMode.speedDesc:
-      case SequenceSortMode.speedAsc:
-        return 'speed';
-      default:
-        return null;
-    }
-  }
-
-  String? get statLabel {
-    switch (statKey) {
-      case 'hp':
-        return 'HP';
-      case 'attack':
-        return 'Attack';
-      case 'defense':
-        return 'Defense';
-      case 'special-attack':
-        return 'Sp. Atk';
-      case 'special-defense':
-        return 'Sp. Def';
-      case 'speed':
-        return 'Speed';
-      default:
-        return null;
-    }
-  }
-
-  String? get statShortLabel {
-    switch (statKey) {
-      case 'hp':
-        return 'HP';
-      case 'attack':
-        return 'ATK';
-      case 'defense':
-        return 'DEF';
-      case 'special-attack':
-        return 'SPA';
-      case 'special-defense':
-        return 'SPD';
-      case 'speed':
-        return 'SPE';
-      default:
-        return null;
-    }
-  }
-
-  bool get isDescending {
-    switch (this) {
-      case SequenceSortMode.bstDesc:
-      case SequenceSortMode.hpDesc:
-      case SequenceSortMode.attackDesc:
-      case SequenceSortMode.defenseDesc:
-      case SequenceSortMode.spAttackDesc:
-      case SequenceSortMode.spDefenseDesc:
-      case SequenceSortMode.speedDesc:
-        return true;
-      default:
-        return false;
-    }
-  }
-
   bool get canToggleDirection =>
       statKey != null ||
       this == SequenceSortMode.bstDesc ||
       this == SequenceSortMode.bstAsc;
 
   SequenceSortMode get toggledDirection {
-    switch (this) {
-      case SequenceSortMode.bstDesc:
-        return SequenceSortMode.bstAsc;
-      case SequenceSortMode.bstAsc:
-        return SequenceSortMode.bstDesc;
-      case SequenceSortMode.hpDesc:
-        return SequenceSortMode.hpAsc;
-      case SequenceSortMode.hpAsc:
-        return SequenceSortMode.hpDesc;
-      case SequenceSortMode.attackDesc:
-        return SequenceSortMode.attackAsc;
-      case SequenceSortMode.attackAsc:
-        return SequenceSortMode.attackDesc;
-      case SequenceSortMode.defenseDesc:
-        return SequenceSortMode.defenseAsc;
-      case SequenceSortMode.defenseAsc:
-        return SequenceSortMode.defenseDesc;
-      case SequenceSortMode.spAttackDesc:
-        return SequenceSortMode.spAttackAsc;
-      case SequenceSortMode.spAttackAsc:
-        return SequenceSortMode.spAttackDesc;
-      case SequenceSortMode.spDefenseDesc:
-        return SequenceSortMode.spDefenseAsc;
-      case SequenceSortMode.spDefenseAsc:
-        return SequenceSortMode.spDefenseDesc;
-      case SequenceSortMode.speedDesc:
-        return SequenceSortMode.speedAsc;
-      case SequenceSortMode.speedAsc:
-        return SequenceSortMode.speedDesc;
-      default:
-        return this;
+    if (this == SequenceSortMode.bstDesc) return SequenceSortMode.bstAsc;
+    if (this == SequenceSortMode.bstAsc) return SequenceSortMode.bstDesc;
+    if (statKey != null) {
+      return fromStatKey(statKey!, descending: !isDescending);
     }
+    return this;
   }
 
   static SequenceSortMode fromStatKey(
     String statKey, {
     bool descending = true,
   }) {
-    switch (statKey) {
-      case 'hp':
-        return descending ? SequenceSortMode.hpDesc : SequenceSortMode.hpAsc;
-      case 'attack':
-        return descending
-            ? SequenceSortMode.attackDesc
-            : SequenceSortMode.attackAsc;
-      case 'defense':
-        return descending
-            ? SequenceSortMode.defenseDesc
-            : SequenceSortMode.defenseAsc;
-      case 'special-attack':
-        return descending
-            ? SequenceSortMode.spAttackDesc
-            : SequenceSortMode.spAttackAsc;
-      case 'special-defense':
-        return descending
-            ? SequenceSortMode.spDefenseDesc
-            : SequenceSortMode.spDefenseAsc;
-      case 'speed':
-        return descending
-            ? SequenceSortMode.speedDesc
-            : SequenceSortMode.speedAsc;
-      default:
-        return SequenceSortMode.sequenceOrder;
+    for (final mode in SequenceSortMode.values) {
+      if (mode.statKey == statKey && mode.isDescending == descending) {
+        return mode;
+      }
     }
+    return SequenceSortMode.sequenceOrder;
   }
 }
 
@@ -447,75 +345,12 @@ class RegionalDexSequenceTab extends StatelessWidget {
                             color: Colors.white,
                             fontSize: 12,
                           ),
-                          items: const [
-                            DropdownMenuItem(
-                              value: SequenceSortMode.sequenceOrder,
-                              child: Text('Sequence Order (#001→#N)'),
-                            ),
-                            DropdownMenuItem(
-                              value: SequenceSortMode.bstDesc,
-                              child: Text('Inspect: BST High→Low'),
-                            ),
-                            DropdownMenuItem(
-                              value: SequenceSortMode.bstAsc,
-                              child: Text('Inspect: BST Low→High'),
-                            ),
-                            DropdownMenuItem(
-                              value: SequenceSortMode.hpDesc,
-                              child: Text('Inspect: HP High→Low'),
-                            ),
-                            DropdownMenuItem(
-                              value: SequenceSortMode.hpAsc,
-                              child: Text('Inspect: HP Low→High'),
-                            ),
-                            DropdownMenuItem(
-                              value: SequenceSortMode.attackDesc,
-                              child: Text('Inspect: Attack High→Low'),
-                            ),
-                            DropdownMenuItem(
-                              value: SequenceSortMode.attackAsc,
-                              child: Text('Inspect: Attack Low→High'),
-                            ),
-                            DropdownMenuItem(
-                              value: SequenceSortMode.defenseDesc,
-                              child: Text('Inspect: Defense High→Low'),
-                            ),
-                            DropdownMenuItem(
-                              value: SequenceSortMode.defenseAsc,
-                              child: Text('Inspect: Defense Low→High'),
-                            ),
-                            DropdownMenuItem(
-                              value: SequenceSortMode.spAttackDesc,
-                              child: Text('Inspect: Sp. Atk High→Low'),
-                            ),
-                            DropdownMenuItem(
-                              value: SequenceSortMode.spAttackAsc,
-                              child: Text('Inspect: Sp. Atk Low→High'),
-                            ),
-                            DropdownMenuItem(
-                              value: SequenceSortMode.spDefenseDesc,
-                              child: Text('Inspect: Sp. Def High→Low'),
-                            ),
-                            DropdownMenuItem(
-                              value: SequenceSortMode.spDefenseAsc,
-                              child: Text('Inspect: Sp. Def Low→High'),
-                            ),
-                            DropdownMenuItem(
-                              value: SequenceSortMode.speedDesc,
-                              child: Text('Inspect: Speed High→Low'),
-                            ),
-                            DropdownMenuItem(
-                              value: SequenceSortMode.speedAsc,
-                              child: Text('Inspect: Speed Low→High'),
-                            ),
-                            DropdownMenuItem(
-                              value: SequenceSortMode.natIdAsc,
-                              child: Text('Inspect: Nat. ID'),
-                            ),
-                            DropdownMenuItem(
-                              value: SequenceSortMode.nameAsc,
-                              child: Text('Inspect: Name A→Z'),
-                            ),
+                          items: [
+                            for (final mode in SequenceSortMode.values)
+                              DropdownMenuItem(
+                                value: mode,
+                                child: Text(mode.dropdownLabel),
+                              ),
                           ],
                           onChanged: (mode) {
                             if (mode != null) onSortModeChanged(mode);

@@ -73,9 +73,11 @@ class RosterSelectorSheet {
                         child: ReorderableListView.builder(
                           shrinkWrap: true,
                           itemCount: rosters.length,
-                          onReorder: (oldIndex, newIndex) {
+                          onReorderItem: (oldIndex, newIndex) {
+                            final adjusted =
+                                oldIndex < newIndex ? newIndex + 1 : newIndex;
                             setModalState(() {
-                              rosterProvider.reorderRosters(oldIndex, newIndex);
+                              rosterProvider.reorderRosters(oldIndex, adjusted);
                             });
                           },
                           itemBuilder: (context, index) {

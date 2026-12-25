@@ -720,11 +720,8 @@ class _FakemonIslandScreenState extends State<FakemonIslandScreen> with SingleTi
       child: ReorderableListView.builder(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 80),
         itemCount: _fakemonList.length,
-        onReorder: (oldIndex, newIndex) {
+        onReorderItem: (oldIndex, newIndex) {
           setState(() {
-            if (oldIndex < newIndex) {
-              newIndex -= 1;
-            }
             final item = _fakemonList.removeAt(oldIndex);
             _fakemonList.insert(newIndex, item);
           });

@@ -1,9 +1,6 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:file_picker/file_picker.dart';
-import 'package:http/http.dart' as http;
-import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import '../models/pokemon.dart';
 import '../models/pokemon_species.dart';
@@ -11,13 +8,15 @@ import '../models/evolution_chain.dart';
 import '../providers/pokemon_provider.dart';
 import '../services/poke_api_service.dart';
 import '../services/fakemon_storage_service.dart';
-import '../services/obtainability_service.dart';
+import 'dialogs/obtainability_dialog.dart';
+import 'dialogs/pokemon_image_viewer_dialog.dart';
 import 'type_badge.dart';
 import 'stat_bar.dart';
 import 'offline_image.dart';
 import 'interactive_evolution_graph.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../utils/app_colors.dart';
+import '../utils/string_utils.dart' show normalizePokemonSlug;
 
 class PokemonDetailInline extends StatefulWidget {
   final int pokemonId;
@@ -137,7 +136,10 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
 
           if (targetName == null || targetName.trim().isEmpty) break;
 
-          final targetId = _findPokemonIdByName(targetName, includeCustom: true);
+          final targetId = _findPokemonIdByName(
+            targetName,
+            includeCustom: true,
+          );
           if (targetId != null) {
             if (targetId > 0) {
               isOfficialRoot = true;
@@ -215,7 +217,9 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
         final baseName =
             isOfficialRoot
                 ? (rootMon.isCustom
-                    ? (rootMon.effectiveEvolvesFrom ?? rootMon.customRelationTarget ?? rootMon.name)
+                    ? (rootMon.effectiveEvolvesFrom ??
+                        rootMon.customRelationTarget ??
+                        rootMon.name)
                     : rootMon.name)
                 : rootMon.name;
 
@@ -270,13 +274,18 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
           isOfficialRoot &&
           officialRootId != null) {
         final officialRootSp = chainSpeciesMap[baseRootNode.pokemon.id];
-        final targetSp = chainSpeciesMap[PokeApiService.getSpeciesIdForVariety(officialRootId)];
-        final matchingVariety = targetSp?.varieties
-            .where((v) => v.id == officialRootId)
-            .firstOrNull;
-        final targetReg = matchingVariety != null
-            ? _getRegionSuffix(matchingVariety.name.toLowerCase())
-            : 'standard';
+        final targetSp =
+            chainSpeciesMap[PokeApiService.getSpeciesIdForVariety(
+              officialRootId,
+            )];
+        final matchingVariety =
+            targetSp?.varieties
+                .where((v) => v.id == officialRootId)
+                .firstOrNull;
+        final targetReg =
+            matchingVariety != null
+                ? _getRegionSuffix(matchingVariety.name.toLowerCase())
+                : 'standard';
         if (targetReg != 'standard' &&
             officialRootSp != null &&
             officialRootSp.varieties.any(
@@ -311,7 +320,10 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
           final nodeDisplaySlug = _normalizeNameSlug(node.pokemon.displayName);
 
           if (node.pokemon.id > 0) {
-            final resolvedId = _findPokemonIdByName(targetStr, includeCustom: true);
+            final resolvedId = _findPokemonIdByName(
+              targetStr,
+              includeCustom: true,
+            );
             if (resolvedId != null && resolvedId > 0) {
               return resolvedId == node.pokemon.id;
             }
@@ -336,8 +348,12 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
                             (custom.customRelationType == 'related' &&
                                 (custom.name.toLowerCase().contains('bond') ||
                                     custom.name.toLowerCase().contains('ash') ||
-                                    custom.name.toLowerCase().contains('transform') ||
-                                    custom.name.toLowerCase().contains('active'))))
+                                    custom.name.toLowerCase().contains(
+                                      'transform',
+                                    ) ||
+                                    custom.name.toLowerCase().contains(
+                                      'active',
+                                    ))))
                         ? custom.customRelationTarget
                         : null);
 
@@ -348,7 +364,8 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
 
                 bool matchesTo = false;
                 for (final c in allCustomList) {
-                  if ((_normalizeNameSlug(c.name) == _normalizeNameSlug(node.pokemon.name) ||
+                  if ((_normalizeNameSlug(c.name) ==
+                              _normalizeNameSlug(node.pokemon.name) ||
                           _normalizeNameSlug(c.displayName) ==
                               _normalizeNameSlug(node.pokemon.name)) &&
                       c.effectiveEvolvesTo != null) {
@@ -388,7 +405,9 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
               );
 
               final triggerName =
-                  child.customRelationType == 'mega' ? 'mega-evolve' : 'level-up';
+                  child.customRelationType == 'mega'
+                      ? 'mega-evolve'
+                      : 'level-up';
               final method =
                   child.effectiveEvolvesFromMethod ??
                   child.customRelationMethod ??
@@ -414,26 +433,34 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
 
           // Handle custom Fakemon that explicitly evolves INTO an official Pokémon (e.g. Baby -> Pikachu)
           if (node.pokemon.id < 0) {
-            final nodeCustom = FakemonStorageService.getFakemon(node.pokemon.id);
+            final nodeCustom = FakemonStorageService.getFakemon(
+              node.pokemon.id,
+            );
             final toTarget = nodeCustom?.effectiveEvolvesTo;
             if (toTarget != null && toTarget.trim().isNotEmpty) {
               final toId = _findPokemonIdByName(toTarget, includeCustom: true);
               if (toId != null && toId > 0) {
                 final targetSpId = PokeApiService.getSpeciesIdForVariety(toId);
                 final alreadyHasOfficial = node.evolvesTo.any(
-                  (n) => n.pokemon.id > 0 &&
-                      PokeApiService.getSpeciesIdForVariety(n.pokemon.id) == targetSpId,
+                  (n) =>
+                      n.pokemon.id > 0 &&
+                      PokeApiService.getSpeciesIdForVariety(n.pokemon.id) ==
+                          targetSpId,
                 );
                 if (!alreadyHasOfficial) {
                   try {
-                    final targetSp = await provider.fetchPokemonSpecies(targetSpId);
+                    final targetSp = await provider.fetchPokemonSpecies(
+                      targetSpId,
+                    );
                     EvolutionNode? officialSubtree;
                     if (targetSp.evolutionChainUrl != null) {
                       final rawToChain = await provider.fetchEvolutionChain(
                         targetSp.evolutionChainUrl!,
                       );
                       EvolutionNode? findSubtree(EvolutionNode n) {
-                        if (PokeApiService.getSpeciesIdForVariety(n.pokemon.id) ==
+                        if (PokeApiService.getSpeciesIdForVariety(
+                              n.pokemon.id,
+                            ) ==
                             targetSpId) {
                           return n;
                         }
@@ -458,10 +485,8 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
                         await Future.wait(
                           spIds.map((sid) async {
                             try {
-                              chainSpeciesMap[sid] = await provider.fetchPokemonSpecies(
-                                sid,
-                                localOnly: true,
-                              );
+                              chainSpeciesMap[sid] = await provider
+                                  .fetchPokemonSpecies(sid, localOnly: true);
                             } catch (_) {}
                           }),
                         );
@@ -484,7 +509,9 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
 
                     final wrappedSubtree = EvolutionNode(
                       pokemon: officialSubtree.pokemon,
-                      evolvesTo: List<EvolutionNode>.from(officialSubtree.evolvesTo),
+                      evolvesTo: List<EvolutionNode>.from(
+                        officialSubtree.evolvesTo,
+                      ),
                       evolutionDetails: [
                         {
                           'trigger': {'name': 'level-up'},
@@ -947,8 +974,9 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
     if (minAffection != null) parts.add('Affection');
     if (minBeauty != null) parts.add('Beauty');
     if (minSteps != null) parts.add('after walking $minSteps steps');
-    if (minDamageTaken != null)
+    if (minDamageTaken != null) {
       parts.add('after taking $minDamageTaken+ damage');
+    }
 
     if (heldItem != null) {
       parts.add('holding ${formatPokemonName(heldItem)}');
@@ -1057,10 +1085,10 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
 
         final List<String> allImages =
             pokemon.isCustom
-                ? [
+                ? <String>{
                   if (pokemon.artworkUrl.isNotEmpty) pokemon.artworkUrl,
                   ...pokemon.customImages,
-                ].toSet().toList()
+                }.toList()
                 : [];
 
         Widget imageWidget;
@@ -1087,7 +1115,7 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
           );
         }
 
-        return _CustomImageViewerDialog(
+        return PokemonImageViewerDialog(
           pokemon: pokemon,
           imageWidget: imageWidget,
           isShinyAvailable: isShinyAvailable,
@@ -1705,7 +1733,6 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
     );
   }
 
-
   // =========================================================================
   // ARCHITECTURAL DECISION: Scoped Name Resolution
   // -------------------------------------------------------------------------
@@ -1713,14 +1740,7 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
   // if the user is already viewing a custom Fakemon. When viewing an official
   // Pokémon, lookups are strictly confined to the official Pokédex dataset.
   // =========================================================================
-  String _normalizeNameSlug(String name) {
-    return name
-        .toLowerCase()
-        .trim()
-        .replaceAll(RegExp(r'\s+'), '-')
-        .replaceAll('.', '')
-        .replaceAll("'", '');
-  }
+  String _normalizeNameSlug(String name) => normalizePokemonSlug(name);
 
   int? _findPokemonIdByName(String name, {bool includeCustom = false}) {
     final lowerName = _normalizeNameSlug(name);
@@ -1774,7 +1794,9 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
       if (rest.endsWith('-x') || rest.endsWith('-y')) {
         final base = rest.substring(0, rest.length - 2);
         final suffix = rest.substring(rest.length - 1);
-        final xyId = PokeApiService.getPokemonIdByNameSync('$base-mega-$suffix');
+        final xyId = PokeApiService.getPokemonIdByNameSync(
+          '$base-mega-$suffix',
+        );
         if (xyId != null) return xyId;
       }
     }
@@ -2077,734 +2099,7 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
       context: context,
       builder:
           (context) =>
-              _ObtainabilityDialog(pokemon: pokemon, typeColor: typeColor),
-    );
-  }
-}
-
-class _ObtainabilityDialog extends StatefulWidget {
-  final Pokemon pokemon;
-  final Color typeColor;
-
-  const _ObtainabilityDialog({required this.pokemon, required this.typeColor});
-
-  @override
-  State<_ObtainabilityDialog> createState() => _ObtainabilityDialogState();
-}
-
-class _ObtainabilityDialogState extends State<_ObtainabilityDialog> {
-  bool _isLoading = true;
-  String? _error;
-  Map<String, List<GameEncounter>>? _gamesMap;
-  String? _selectedGame;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadEncounters();
-  }
-
-  Future<void> _loadEncounters() async {
-    if (widget.pokemon.isCustom) {
-      setState(() {
-        _isLoading = false;
-        _gamesMap = {};
-      });
-      return;
-    }
-
-    try {
-      final resolved = await ObtainabilityService.getObtainabilityDetails(
-        widget.pokemon.id,
-      );
-      if (resolved == null) {
-        setState(() {
-          _isLoading = false;
-          _error =
-              'Could not load encounter details. Make sure you are connected to the internet.';
-        });
-        return;
-      }
-
-      setState(() {
-        _isLoading = false;
-        _gamesMap = resolved;
-        if (resolved.isNotEmpty) {
-          _selectedGame = resolved.keys.first;
-        }
-      });
-    } catch (e) {
-      setState(() {
-        _isLoading = false;
-        _error = 'An error occurred while loading encounters.';
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    Widget content;
-
-    if (_isLoading) {
-      content = Padding(
-        padding: const EdgeInsets.symmetric(vertical: 40),
-        child: Center(
-          child: CircularProgressIndicator(color: widget.typeColor),
-        ),
-      );
-    } else if (_error != null) {
-      content = Padding(
-        padding: const EdgeInsets.symmetric(vertical: 24),
-        child: Column(
-          children: [
-            const Icon(
-              Icons.wifi_off_rounded,
-              color: Colors.redAccent,
-              size: 40,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              _error!,
-              style: const TextStyle(color: Colors.white70, fontSize: 13),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      );
-    } else if (widget.pokemon.isCustom) {
-      content = const Padding(
-        padding: EdgeInsets.symmetric(vertical: 24),
-        child: Column(
-          children: [
-            Icon(Icons.brush_outlined, color: Colors.orangeAccent, size: 40),
-            SizedBox(height: 12),
-            Text(
-              'Custom Fakemon are unique to your local game and cannot be found in wild encounters of official games.',
-              style: TextStyle(color: Colors.white70, fontSize: 13),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      );
-    } else if (_gamesMap == null || _gamesMap!.isEmpty) {
-      content = const Padding(
-        padding: EdgeInsets.symmetric(vertical: 24),
-        child: Column(
-          children: [
-            Icon(Icons.search_off_rounded, color: Colors.grey, size: 40),
-            SizedBox(height: 12),
-            Text(
-              'This Pokémon has no registered wild encounters (gift, starter, event-only, or trade-only).',
-              style: TextStyle(color: Colors.white70, fontSize: 13),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      );
-    } else {
-      final encounters = _gamesMap![_selectedGame] ?? [];
-
-      content = Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          DropdownButtonFormField<String>(
-            initialValue: _selectedGame,
-            dropdownColor: const Color(0xFF2E2E3E),
-            decoration: InputDecoration(
-              labelText: 'Select Game Version',
-              labelStyle: TextStyle(color: Colors.grey[400], fontSize: 12),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 8,
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide(color: Colors.grey[850]!),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide(color: widget.typeColor),
-              ),
-            ),
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-            ),
-            items:
-                _gamesMap!.keys.map((game) {
-                  return DropdownMenuItem<String>(
-                    value: game,
-                    child: Text(ObtainabilityService.formatGameName(game)),
-                  );
-                }).toList(),
-            onChanged: (val) {
-              setState(() {
-                _selectedGame = val;
-              });
-            },
-          ),
-          const SizedBox(height: 16),
-
-          const Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              'Capture Locations:',
-              style: TextStyle(
-                color: Colors.white70,
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Flexible(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 260),
-              child: ListView.builder(
-                shrinkWrap: true,
-                itemCount: encounters.length,
-                itemBuilder: (context, index) {
-                  final enc = encounters[index];
-                  Color phaseColor;
-                  if (enc.phase == 'Early Game') {
-                    phaseColor = const Color(0xFF00E676);
-                  } else if (enc.phase == 'Mid Game') {
-                    phaseColor = const Color(0xFFFFD600);
-                  } else {
-                    phaseColor = const Color(0xFFFF5252);
-                  }
-
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.02),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.05),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                enc.locationName,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Method: ${enc.method} | Level: ${enc.minLevel}${enc.minLevel == enc.maxLevel ? "" : " - ${enc.maxLevel}"}',
-                                style: TextStyle(
-                                  color: Colors.grey[400],
-                                  fontSize: 11,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: phaseColor.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: phaseColor.withValues(alpha: 0.3),
-                            ),
-                          ),
-                          child: Text(
-                            enc.phase,
-                            style: TextStyle(
-                              color: phaseColor,
-                              fontSize: 9,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
-        ],
-      );
-    }
-
-    return Dialog(
-      backgroundColor: const Color(0xFF1E1E2E),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      insetPadding: const EdgeInsets.all(24),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Text(
-                    'Obtainability - ${widget.pokemon.name[0].toUpperCase()}${widget.pokemon.name.substring(1)}',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.close_rounded, color: Colors.white70),
-                  onPressed: () => Navigator.pop(context),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            content,
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _CustomImageViewerDialog extends StatefulWidget {
-  final Pokemon pokemon;
-  final Widget imageWidget;
-  final bool isShinyAvailable;
-  final String normalUrl;
-  final String shinyUrl;
-  final List<String> allImages;
-  final Widget Function(String) buildImageWidget;
-
-  const _CustomImageViewerDialog({
-    required this.pokemon,
-    required this.imageWidget,
-    required this.isShinyAvailable,
-    required this.normalUrl,
-    required this.shinyUrl,
-    required this.allImages,
-    required this.buildImageWidget,
-  });
-
-  @override
-  State<_CustomImageViewerDialog> createState() =>
-      _CustomImageViewerDialogState();
-}
-
-class _CustomImageViewerDialogState extends State<_CustomImageViewerDialog> {
-  String _activeArt = 'normal';
-  int _currentImageIndex = 0;
-  bool _isDownloading = false;
-  late PageController _dialogPageController;
-
-  @override
-  void initState() {
-    super.initState();
-    _dialogPageController = PageController(initialPage: 0);
-  }
-
-  @override
-  void dispose() {
-    _dialogPageController.dispose();
-    super.dispose();
-  }
-
-  String _currentImageSource() {
-    if (widget.pokemon.isCustom && widget.allImages.isNotEmpty) {
-      return widget.allImages[_currentImageIndex];
-    }
-    if (widget.pokemon.isCustom) {
-      return widget.normalUrl;
-    }
-    return _activeArt == 'shiny' ? widget.shinyUrl : widget.normalUrl;
-  }
-
-  String _buildDownloadFileName(String source) {
-    final safeName = widget.pokemon.displayName
-        .toLowerCase()
-        .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
-        .replaceAll(RegExp(r'^_+|_+$'), '');
-    final baseName = safeName.isEmpty ? 'pokemon_${widget.pokemon.id}' : safeName;
-
-    String ext = '.png';
-    if (source.startsWith('http://') || source.startsWith('https://')) {
-      final parsedExt = p.extension(Uri.parse(source).path).toLowerCase();
-      if (parsedExt.isNotEmpty) ext = parsedExt;
-    } else {
-      final parsedExt = p.extension(source).toLowerCase();
-      if (parsedExt.isNotEmpty) ext = parsedExt;
-    }
-
-    if (widget.pokemon.isCustom) {
-      if (widget.allImages.length > 1) {
-        return '${baseName}_${_currentImageIndex + 1}$ext';
-      }
-      return '$baseName$ext';
-    }
-    return _activeArt == 'shiny' ? '${baseName}_shiny$ext' : '$baseName$ext';
-  }
-
-  Future<void> _downloadCurrentImage() async {
-    if (_isDownloading) return;
-    final source = _currentImageSource().trim();
-    if (source.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('No image available to download.'),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
-      return;
-    }
-
-    setState(() => _isDownloading = true);
-    try {
-      Uint8List bytes;
-      if (source.startsWith('http://') || source.startsWith('https://')) {
-        final response = await http.get(Uri.parse(source));
-        if (response.statusCode != 200) {
-          throw Exception('HTTP ${response.statusCode}');
-        }
-        bytes = response.bodyBytes;
-      } else {
-        final file = File(source);
-        if (!await file.exists()) {
-          throw Exception('Image file not found on device.');
-        }
-        bytes = await file.readAsBytes();
-      }
-
-      final fileName = _buildDownloadFileName(source);
-      final savedPath = await FilePicker.saveFile(
-        dialogTitle: 'Save full-resolution image',
-        fileName: fileName,
-        type: FileType.image,
-        bytes: bytes,
-      );
-
-      if (savedPath != null &&
-          !kIsWeb &&
-          !Platform.isAndroid &&
-          !Platform.isIOS) {
-        await File(savedPath).writeAsBytes(bytes);
-      }
-
-      if (!mounted) return;
-      if (savedPath != null) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: Text('Saved full-res image: $fileName'),
-              backgroundColor: AppColors.surface,
-            ),
-          );
-      }
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text('Failed to download image: $e'),
-            backgroundColor: Colors.redAccent,
-          ),
-        );
-    } finally {
-      if (mounted) {
-        setState(() => _isDownloading = false);
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    Widget imageWidget;
-    if (widget.pokemon.isCustom) {
-      imageWidget = widget.imageWidget;
-    } else {
-      if (_activeArt == 'normal') {
-        imageWidget = widget.imageWidget;
-      } else {
-        imageWidget = CachedNetworkImage(
-          imageUrl: widget.shinyUrl,
-          fit: BoxFit.contain,
-          placeholder:
-              (context, url) => const Center(
-                child: CircularProgressIndicator(color: AppColors.primary),
-              ),
-          errorWidget:
-              (context, url, error) => const Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.wifi_off_rounded, color: Colors.white60, size: 64),
-                  SizedBox(height: 12),
-                  Text(
-                    'Could not load shiny artwork',
-                    style: TextStyle(color: Colors.white60, fontSize: 14),
-                  ),
-                ],
-              ),
-        );
-      }
-    }
-
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: Stack(
-        children: [
-          // Full Screen Interactive Viewer
-          Positioned.fill(
-            child: GestureDetector(
-              onTap: () => Navigator.pop(context), // Tap outside to close
-              child: Container(
-                color: Colors.transparent,
-                child:
-                    widget.pokemon.isCustom && widget.allImages.isNotEmpty
-                        ? PageView.builder(
-                          controller: _dialogPageController,
-                          itemCount: widget.allImages.length,
-                          onPageChanged: (idx) {
-                            setState(() {
-                              _currentImageIndex = idx;
-                            });
-                          },
-                          itemBuilder: (context, index) {
-                            return Center(
-                              child: InteractiveViewer(
-                                minScale: 1.0,
-                                maxScale: 6.0,
-                                clipBehavior: Clip.none,
-                                child: Hero(
-                                  tag:
-                                      index == 0
-                                          ? 'pokemon-artwork-${widget.pokemon.id}'
-                                          : 'pokemon-artwork-${widget.pokemon.id}-$index',
-                                  child: widget.buildImageWidget(
-                                    widget.allImages[index],
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                        )
-                        : Center(
-                          child: InteractiveViewer(
-                            minScale: 1.0,
-                            maxScale: 6.0,
-                            clipBehavior: Clip.none,
-                            child: Hero(
-                              tag: 'pokemon-artwork-${widget.pokemon.id}',
-                              child: imageWidget,
-                            ),
-                          ),
-                        ),
-              ),
-            ),
-          ),
-          // Download & Close buttons at top
-          Positioned(
-            top: MediaQuery.of(context).padding.top + 16,
-            right: 16,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  tooltip: 'Download full-res image',
-                  icon: _isDownloading
-                      ? const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.2,
-                          color: Colors.white,
-                        ),
-                      )
-                      : const Icon(
-                        Icons.download_rounded,
-                        color: Colors.white,
-                        size: 26,
-                      ),
-                  onPressed: _isDownloading ? null : _downloadCurrentImage,
-                ),
-                const SizedBox(width: 4),
-                IconButton(
-                  tooltip: 'Close',
-                  icon: const Icon(
-                    Icons.close_rounded,
-                    color: Colors.white,
-                    size: 28,
-                  ),
-                  onPressed: () => Navigator.pop(context),
-                ),
-              ],
-            ),
-          ),
-          // Bottom Controls (Normal / Shiny toggles or custom image counts)
-          Positioned(
-            bottom: MediaQuery.of(context).padding.bottom + 24,
-            left: 24,
-            right: 24,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (widget.isShinyAvailable) ...[
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: Container(
-                      height: 54,
-                      padding: const EdgeInsets.all(4),
-                      color: Colors.black.withValues(alpha: 0.6),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: () {
-                                setState(() {
-                                  _activeArt = 'normal';
-                                });
-                              },
-                              child: Container(
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color:
-                                      _activeArt == 'normal'
-                                          ? AppColors.primary
-                                          : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Text(
-                                  'NORMAL FORM',
-                                  style: TextStyle(
-                                    color:
-                                        _activeArt == 'normal'
-                                            ? Colors.black
-                                            : Colors.white70,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                    letterSpacing: 0.5,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: () {
-                                setState(() {
-                                  _activeArt = 'shiny';
-                                });
-                              },
-                              child: Container(
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color:
-                                      _activeArt == 'shiny'
-                                          ? const Color(0xFFFFD600)
-                                          : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Text(
-                                  '✨ SHINY FORM',
-                                  style: TextStyle(
-                                    color:
-                                        _activeArt == 'shiny'
-                                            ? Colors.black
-                                            : Colors.white70,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                    letterSpacing: 0.5,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ] else ...[
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 14,
-                      ),
-                      color: Colors.black.withValues(alpha: 0.6),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(
-                                Icons.auto_awesome_rounded,
-                                color: Colors.blueAccent,
-                                size: 16,
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                widget.allImages.length > 1
-                                    ? 'Image ${_currentImageIndex + 1} of ${widget.allImages.length}'
-                                    : 'Custom Imagination Pokémon',
-                                style: const TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (widget.allImages.length > 1) ...[
-                            const SizedBox(height: 8),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: List.generate(
-                                widget.allImages.length,
-                                (index) => Container(
-                                  margin: const EdgeInsets.symmetric(
-                                    horizontal: 4,
-                                  ),
-                                  width: 6,
-                                  height: 6,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color:
-                                        _currentImageIndex == index
-                                            ? Colors.white
-                                            : Colors.white24,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
+              ObtainabilityDialog(pokemon: pokemon, typeColor: typeColor),
     );
   }
 }

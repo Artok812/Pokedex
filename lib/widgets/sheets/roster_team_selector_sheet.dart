@@ -117,22 +117,21 @@ class RosterTeamSelectorSheet {
                         child: ReorderableListView.builder(
                           shrinkWrap: true,
                           itemCount: filteredTeams.length,
-                          onReorder: (oldIndex, newIndex) {
+                          onReorderItem: (oldIndex, newIndex) {
                             final item = filteredTeams[oldIndex];
-                            final targetIndex = newIndex;
-                            
                             final origOldIndex = activeRoster.teams.indexOf(item);
-                            
-                            int origNewIndex = targetIndex;
-                            if (targetIndex < filteredTeams.length) {
-                              final targetItem = filteredTeams[targetIndex];
-                              origNewIndex = activeRoster.teams.indexOf(targetItem);
-                            } else {
-                              origNewIndex = activeRoster.teams.length;
-                            }
+                            final targetItem = filteredTeams[newIndex];
+                            final targetOrigIndex =
+                                activeRoster.teams.indexOf(targetItem);
+                            final origNewIndex = origOldIndex < targetOrigIndex
+                                ? targetOrigIndex + 1
+                                : targetOrigIndex;
 
                             setModalState(() {
-                              rosterProvider.reorderTeamsInActiveRoster(origOldIndex, origNewIndex);
+                              rosterProvider.reorderTeamsInActiveRoster(
+                                origOldIndex,
+                                origNewIndex,
+                              );
                             });
                           },
                           itemBuilder: (context, index) {

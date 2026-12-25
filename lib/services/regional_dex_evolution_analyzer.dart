@@ -4,6 +4,7 @@ import '../models/pokemon.dart';
 import '../models/pokemon_species.dart';
 import '../models/regional_dex.dart';
 import 'fakemon_storage_service.dart';
+import '../utils/string_utils.dart';
 import 'poke_api_service.dart';
 
 class EvolutionLineGroup {
@@ -28,15 +29,6 @@ class EvolutionStageBreakdown {
 /// currently present in a Regional Pokédex. Missing middle stages (e.g., having
 /// Houndour + Mega Houndoom without Houndoom) split into separate lines.
 class RegionalDexEvolutionAnalyzer {
-  static String _normalizeSlug(String name) {
-    return name
-        .toLowerCase()
-        .trim()
-        .replaceAll(RegExp(r'\s+'), '-')
-        .replaceAll('.', '')
-        .replaceAll("'", '');
-  }
-
   static String _regionSuffix(CatalogPokemonEntry entry) {
     final lower = entry.rawName.toLowerCase();
     if (lower.endsWith('-alola') || lower.contains('-alola-')) return 'alola';
@@ -289,13 +281,13 @@ class RegionalDexEvolutionAnalyzer {
     // plus user-edited Mega tags).
     final dexSlugMap = <String, int>{};
     for (final e in dexEntries) {
-      dexSlugMap.putIfAbsent(_normalizeSlug(e.name), () => e.id);
-      dexSlugMap.putIfAbsent(_normalizeSlug(e.rawName), () => e.id);
+      dexSlugMap.putIfAbsent(normalizePokemonSlug(e.name), () => e.id);
+      dexSlugMap.putIfAbsent(normalizePokemonSlug(e.rawName), () => e.id);
     }
 
     int? resolveInDex(String? targetName) {
       if (targetName == null || targetName.trim().isEmpty) return null;
-      final slug = _normalizeSlug(targetName);
+      final slug = normalizePokemonSlug(targetName);
       if (dexSlugMap.containsKey(slug)) return dexSlugMap[slug];
       final officialId = PokeApiService.getPokemonIdByNameSync(slug);
       if (officialId != null && entryById.containsKey(officialId)) {

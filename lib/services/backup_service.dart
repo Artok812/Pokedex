@@ -129,22 +129,6 @@ class SyncItem {
   }
 }
 
-class BackupItem {
-  final String id;
-  final String name;
-  final String category; // 'teams', 'rosters', 'fakemon', 'moves', 'abilities'
-  final List<int> pokemonIds;
-  final Map<String, dynamic>? extraData;
-  
-  BackupItem({
-    required this.id,
-    required this.name,
-    required this.category,
-    this.pokemonIds = const [],
-    this.extraData,
-  });
-}
-
 class BackupService {
   // Secret key used for signing backup payloads to prevent manual tampering.
   static const String _hmacSecret = 'pokedex_secure_backup_pepper_987654321';
@@ -716,14 +700,6 @@ class BackupService {
 
       final metaBox = Hive.box<String>(_metadataBoxName);
       await metaBox.put('last_backup_time', payload['timestamp']);
-      await metaBox.put('last_saved_path', targetZipPath);
-      
-      for (final boxName in boxesToBackup) {
-        final boxMap = Map<String, dynamic>.from(boxesData[boxName] as Map? ?? {});
-        final Map<String, String> stringMap = boxMap.map((k, v) => MapEntry(k.toString(), v.toString()));
-        final hash = _generateExportedHash(stringMap);
-        await metaBox.put('${boxName}_hash', hash);
-      }
 
       return true;
     } catch (e, stackTrace) {
@@ -886,10 +862,6 @@ class BackupService {
 
       final metaBox = Hive.box<String>(_metadataBoxName);
       await metaBox.put('last_backup_time', payload['timestamp'] ?? DateTime.now().toIso8601String());
-      for (final boxName in boxesToBackup) {
-        final hash = _generateBoxHash(boxName);
-        await metaBox.put('${boxName}_hash', hash);
-      }
 
       return true;
     } catch (e, stackTrace) {
@@ -929,11 +901,6 @@ class BackupService {
         }
       }
 
-      final metaBox = Hive.box<String>(_metadataBoxName);
-      for (final boxName in boxesToBackup) {
-        final hash = _generateBoxHash(boxName);
-        await metaBox.put('${boxName}_hash', hash);
-      }
       return true;
     } catch (e, stackTrace) {
       LoggerService.error('BackupService.deleteFromApp error', e, stackTrace);
@@ -987,12 +954,6 @@ class BackupService {
 
       final metaBox = Hive.box<String>(_metadataBoxName);
       await metaBox.put('last_backup_time', payload['timestamp']);
-      for (final boxName in boxesToBackup) {
-        final boxMap = boxesData[boxName] as Map? ?? {};
-        final Map<String, String> stringMap = boxMap.map((k, v) => MapEntry(k.toString(), v.toString()));
-        final hash = _generateExportedHash(stringMap);
-        await metaBox.put('${boxName}_hash', hash);
-      }
 
       return true;
     } catch (e, stackTrace) {
@@ -1016,309 +977,6 @@ class BackupService {
     return metaBox.get('last_backup_time');
   }
 
-  /// Deprecated. Legacy support. Calculates content hashes.
-  static Future<Map<String, String>> getBackupStatuses() async {
-    await _ensureInit();
-    final metaBox = Hive.box<String>(_metadataBoxName);
-    
-    final customDir = metaBox.get('backup_directory');
-    if (customDir != null) {
-      final file = File('$customDir/pokedex_backup.json');
-      if (!await file.exists()) {
-        await metaBox.delete('last_backup_time');
-        await metaBox.delete('last_saved_path');
-        for (final b in boxesToBackup) {
-          await metaBox.delete('${b}_hash');
-        }
-      }
-    }
-
-    final Map<String, String> statuses = {};
-
-    for (final boxName in boxesToBackup) {
-      if (!Hive.isBoxOpen(boxName)) {
-        await Hive.openBox<String>(boxName);
-      }
-      final box = Hive.box<String>(boxName);
-      
-      int itemCount = box.length;
-      final orderKey = _orderKeyForBox(boxName);
-      if (orderKey != null && box.containsKey(orderKey)) itemCount--;
-
-      if (itemCount == 0) {
-        statuses[boxName] = 'empty';
-        continue;
-      }
-
-      final savedHash = metaBox.get('${boxName}_hash');
-      final currentHash = _generateBoxHash(boxName);
-
-      if (savedHash == currentHash) {
-        statuses[boxName] = 'synced';
-      } else {
-        statuses[boxName] = 'pending';
-      }
-    }
-    return statuses;
-  }
-
-  static String _generateBoxHash(String boxName) {
-    final box = Hive.box<String>(boxName);
-    final sortedKeys = box.keys.map((k) => k.toString()).toList()..sort();
-    final Map<String, String> data = {};
-    for (final k in sortedKeys) {
-      final val = box.get(k);
-      if (val != null) {
-        data[k] = val;
-      }
-    }
-    return jsonEncode(data).hashCode.toString();
-  }
-
-  static String _generateExportedHash(Map<String, String> exportedData) {
-    final sortedKeys = exportedData.keys.toList()..sort();
-    final Map<String, String> data = {};
-    for (final k in sortedKeys) {
-      data[k] = exportedData[k]!;
-    }
-    return jsonEncode(data).hashCode.toString();
-  }
-
-  /// Legacy support. Retrieves a list of all backup items currently stored in Hive.
-  static Future<List<BackupItem>> getLocalBackupItems() async {
-    await _ensureInit();
-    final List<BackupItem> items = [];
-    
-    // Teams
-    if (!Hive.isBoxOpen('teams_box')) await Hive.openBox<String>('teams_box');
-    final teamsBox = Hive.box<String>('teams_box');
-    for (final key in teamsBox.keys) {
-      if (key == 'team_order') continue;
-      final val = teamsBox.get(key);
-      if (val != null) {
-        try {
-          final data = jsonDecode(val);
-          final members = data['members'] as List? ?? [];
-          bool hasMembers = false;
-          for (final m in members) {
-            if (m != null) {
-              hasMembers = true;
-              break;
-            }
-          }
-          if (!hasMembers) continue;
-
-          final List<int> pIds = [];
-          for (final m in members) {
-            if (m != null) {
-              final pokemon = m['pokemon'];
-              if (pokemon != null && pokemon['id'] != null) {
-                pIds.add(pokemon['id'] as int);
-              }
-            }
-          }
-
-          items.add(BackupItem(
-            id: key.toString(),
-            name: data['name'] ?? 'Unnamed Team',
-            category: 'teams',
-            pokemonIds: pIds,
-          ));
-        } catch (_) {}
-      }
-    }
-
-    // Rosters
-    if (!Hive.isBoxOpen('rosters_box')) await Hive.openBox<String>('rosters_box');
-    final rostersBox = Hive.box<String>('rosters_box');
-    for (final key in rostersBox.keys) {
-      if (key == 'roster_order') continue;
-      final val = rostersBox.get(key);
-      if (val != null) {
-        try {
-          final data = jsonDecode(val);
-          final members = data['members'] as List? ?? [];
-          if (members.isEmpty) continue;
-
-          final List<int> pIds = [];
-          for (final m in members) {
-            if (m != null) {
-              final pokemon = m['pokemon'];
-              if (pokemon != null && pokemon['id'] != null) {
-                pIds.add(pokemon['id'] as int);
-              }
-            }
-          }
-
-          items.add(BackupItem(
-            id: key.toString(),
-            name: data['name'] ?? 'Unnamed Roster',
-            category: 'rosters',
-            pokemonIds: pIds,
-          ));
-        } catch (_) {}
-      }
-    }
-
-    // Regional Dexes
-    if (!Hive.isBoxOpen('regional_dexes_box')) await Hive.openBox<String>('regional_dexes_box');
-    final dexBox = Hive.box<String>('regional_dexes_box');
-    for (final key in dexBox.keys) {
-      if (key == 'regional_dex_order') continue;
-      final val = dexBox.get(key);
-      if (val != null) {
-        try {
-          final data = jsonDecode(val);
-          final rawIds = data['pokemonIds'] as List? ?? [];
-          final pIds = rawIds
-              .map((e) => e is int ? e : int.tryParse(e.toString()))
-              .whereType<int>()
-              .toList();
-          items.add(BackupItem(
-            id: key.toString(),
-            name: data['name'] ?? 'Unnamed Regional Dex',
-            category: 'regional_dexes',
-            pokemonIds: pIds,
-          ));
-        } catch (_) {}
-      }
-    }
-
-    // Fakemon
-    if (!Hive.isBoxOpen('fakemon_box')) await Hive.openBox<String>('fakemon_box');
-    final fakemonBox = Hive.box<String>('fakemon_box');
-    for (final key in fakemonBox.keys) {
-      final val = fakemonBox.get(key);
-      if (val != null) {
-        try {
-          final data = jsonDecode(val);
-          final List<int> pIds = [];
-          if (data['id'] != null) {
-            pIds.add(data['id'] as int);
-          }
-
-          items.add(BackupItem(
-            id: key.toString(),
-            name: data['name'] ?? 'Unnamed Fakemon',
-            category: 'fakemon',
-            pokemonIds: pIds,
-          ));
-        } catch (_) {}
-      }
-    }
-
-    // Custom Moves
-    if (!Hive.isBoxOpen('custom_moves_box')) await Hive.openBox<String>('custom_moves_box');
-    final movesBox = Hive.box<String>('custom_moves_box');
-    for (final key in movesBox.keys) {
-      final val = movesBox.get(key);
-      if (val != null) {
-        try {
-          final data = jsonDecode(val);
-          items.add(BackupItem(
-            id: key.toString(),
-            name: data['name'] ?? 'Unnamed Move',
-            category: 'moves',
-            extraData: data,
-          ));
-        } catch (_) {}
-      }
-    }
-
-    // Custom Abilities
-    if (!Hive.isBoxOpen('custom_abilities_box')) await Hive.openBox<String>('custom_abilities_box');
-    final abBox = Hive.box<String>('custom_abilities_box');
-    for (final key in abBox.keys) {
-      final val = abBox.get(key);
-      if (val != null) {
-        try {
-          final data = jsonDecode(val);
-          items.add(BackupItem(
-            id: key.toString(),
-            name: data['name'] ?? 'Unnamed Ability',
-            category: 'abilities',
-            extraData: data,
-          ));
-        } catch (_) {}
-      }
-    }
-
-    return items;
-  }
-
-  /// Legacy support.
-  static Future<bool> backupData(Set<String> selectedItemIds) async {
-    final syncItems = await getSyncItems();
-    final toSync = syncItems.where((i) => selectedItemIds.contains(i.id)).toList();
-    return saveToBackup(toSync);
-  }
-
-  /// Legacy support.
-  static Future<Map<String, dynamic>?> parseBackupFile() async {
-    try {
-      final payload = await loadBackupPayload();
-      if (payload == null) return null;
-      
-      final boxesData = payload['boxes'] as Map<String, dynamic>;
-      final List<Map<String, String>> items = [];
-
-      void parseBoxItems(String boxName, String category) {
-        if (boxesData.containsKey(boxName)) {
-          final boxData = boxesData[boxName] as Map<String, dynamic>;
-          for (final key in boxData.keys) {
-            if (key == 'team_order' || key == 'roster_order') continue;
-            final val = boxData[key] as String?;
-            if (val != null) {
-              try {
-                final data = jsonDecode(val);
-                items.add({
-                  'id': key,
-                  'name': data['name'] ?? 'Unnamed',
-                  'category': category,
-                });
-              } catch (_) {}
-            }
-          }
-        }
-      }
-
-      parseBoxItems('teams_box', 'teams');
-      parseBoxItems('rosters_box', 'rosters');
-      parseBoxItems('regional_dexes_box', 'regional_dexes');
-      parseBoxItems('fakemon_box', 'fakemon');
-      parseBoxItems('custom_moves_box', 'moves');
-      parseBoxItems('custom_abilities_box', 'abilities');
-
-      return {
-        'timestamp': payload['timestamp'],
-        'version': payload['version'],
-        'items': items,
-        'payload': payload,
-      };
-    } catch (e) {
-      throw e.toString();
-    }
-  }
-
-  /// Legacy support.
-  static Future<String?> restoreData(Map<String, dynamic> payload, Set<String> selectedItemIds) async {
-    final syncItems = await getSyncItems();
-    final toRestore = syncItems.where((i) => selectedItemIds.contains(i.id)).toList();
-    final success = await loadIntoApp(toRestore, payload);
-    return success ? null : 'Failed to restore';
-  }
-
-  /// Legacy support. Gets item count inside a box excluding layout/ordering keys.
-  static int getBoxItemCount(String boxName) {
-    if (!Hive.isBoxOpen(boxName)) return 0;
-    final box = Hive.box<String>(boxName);
-    final orderKey = _orderKeyForBox(boxName);
-    if (orderKey != null) {
-      return box.keys.where((k) => k != orderKey).length;
-    }
-    return box.length;
-  }
-
   /// Gets the custom backup directory path, if set.
   static Future<String?> getCustomBackupDirectory() async {
     await _ensureInit();
@@ -1326,40 +984,17 @@ class BackupService {
     return metaBox.get('backup_directory');
   }
 
-  /// Sets the custom backup directory path.
-  static Future<void> setCustomBackupDirectory(String? path) async {
-    await _ensureInit();
-    final metaBox = Hive.box<String>(_metadataBoxName);
-    
-    final current = metaBox.get('backup_directory');
-    if (current != path) {
-      if (path == null) {
-        await metaBox.delete('backup_directory');
-      } else {
-        await metaBox.put('backup_directory', path);
-      }
-      
-      // Wipe all saved hashes to force a fresh backup at the new location
-      for (final boxName in boxesToBackup) {
-        await metaBox.delete('${boxName}_hash');
-      }
-      await metaBox.delete('last_backup_time');
-      await metaBox.delete('last_saved_path');
-    }
-  }
-
-  /// Gets the chosen backup JSON file path, if set.
+  /// Gets the chosen backup ZIP file path, if set.
   static Future<String?> getChosenBackupJsonPath() async {
     await _ensureInit();
     final metaBox = Hive.box<String>(_metadataBoxName);
     return metaBox.get('chosen_backup_json_path');
   }
 
-  /// Sets the chosen backup JSON file path.
+  /// Sets the chosen backup ZIP file path.
   static Future<void> setChosenBackupJsonPath(String? path) async {
     await _ensureInit();
     final metaBox = Hive.box<String>(_metadataBoxName);
-    
     final current = metaBox.get('chosen_backup_json_path');
     if (current != path) {
       if (path == null) {
@@ -1367,37 +1002,7 @@ class BackupService {
       } else {
         await metaBox.put('chosen_backup_json_path', path);
       }
-      
-      // Wipe all saved hashes to force a fresh backup at the new location
-      for (final boxName in boxesToBackup) {
-        await metaBox.delete('${boxName}_hash');
-      }
       await metaBox.delete('last_backup_time');
-      await metaBox.delete('last_saved_path');
-    }
-  }
-
-  /// Gets the last saved path from the metadata box.
-  static Future<String?> getLastSavedPath() async {
-    await _ensureInit();
-    final metaBox = Hive.box<String>(_metadataBoxName);
-    return metaBox.get('last_saved_path');
-  }
-
-  /// Checks if the directory at the given path is writeable and readable.
-  static Future<bool> isDirectoryAccessible(String path) async {
-    try {
-      final dir = Directory(path);
-      if (!await dir.exists()) {
-        await dir.create(recursive: true);
-      }
-      final testFile = File('$path/.pokedex_permission_test');
-      await testFile.writeAsString('test');
-      final content = await testFile.readAsString();
-      await testFile.delete();
-      return content == 'test';
-    } catch (_) {
-      return false;
     }
   }
 }
