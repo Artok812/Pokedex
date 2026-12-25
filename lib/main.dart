@@ -74,7 +74,7 @@ class PokedexApp extends StatelessWidget {
         ),
       ],
       child: MaterialApp(
-        title: 'Pokedex',
+        title: 'Infer',
         debugShowCheckedModeBanner: false,
         theme: _buildTheme(),
         home: const HomeScreen(),

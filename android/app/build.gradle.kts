@@ -41,20 +41,20 @@ android {
         }
     }
 
-    // Configure the release APK output file name to "pokedex.apk"
+    // Configure the release APK output file name to "infer.apk"
     applicationVariants.all {
         val variant = this
         if (variant.buildType.name == "release") {
             outputs.all {
                 if (this is ApkVariantOutputImpl) {
                     val abi = getFilter(com.android.build.VariantOutput.FilterType.ABI)
-                    outputFileName = if (abi.isNullOrEmpty()) "pokedex.apk" else "pokedex-$abi.apk"
+                    outputFileName = if (abi.isNullOrEmpty()) "infer.apk" else "infer-$abi.apk"
                 }
             }
             val apkDirProvider = variant.packageApplicationProvider.flatMap { it.outputDirectory }
             val flutterApkDirProvider = layout.buildDirectory.dir("outputs/flutter-apk")
-            val copyPokedexApk = tasks.register(
-                "copy${variant.name.replaceFirstChar { it.uppercase() }}PokedexApk"
+            val copyInferApk = tasks.register(
+                "copy${variant.name.replaceFirstChar { it.uppercase() }}InferApk"
             ) {
                 doLast {
                     val sourceDir = apkDirProvider.get().asFile
@@ -66,7 +66,7 @@ android {
                 }
             }
             variant.assembleProvider.configure {
-                finalizedBy(copyPokedexApk)
+                finalizedBy(copyInferApk)
             }
         }
     }
