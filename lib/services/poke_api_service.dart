@@ -367,6 +367,11 @@ class PokeApiService {
             _varietyToSpeciesIdMap[int.parse(k.toString())] = v as int;
           });
         }
+
+        // One-time repair for dual-type order corrupted by parallel /type fetches.
+        if (metadataBox.get('types_order_fixed_v1') != true) {
+          await _repairTypesMapOrder(metadataBox);
+        }
       }
       _isDbLoaded = true;
       _dbLoadCompleter?.complete();
@@ -376,6 +381,48 @@ class PokeApiService {
       _dbLoadCompleter?.completeError(e, stack);
     } finally {
       _dbLoadCompleter = null;
+    }
+  }
+
+  static Future<void> _repairTypesMapOrder(Box metadataBox) async {
+    try {
+      final pokemonBox = await _getPokemonBox();
+      int updated = 0;
+      for (final key in pokemonBox.keys) {
+        final raw = await pokemonBox.get(key);
+        if (raw is! Map) continue;
+        final rawTypes = raw['types'];
+        if (rawTypes is! List || rawTypes.isEmpty) continue;
+        final canonical = <String>[];
+        for (final entry in rawTypes) {
+          if (entry is Map && entry['type'] is Map) {
+            final tName = entry['type']['name']?.toString().toLowerCase() ?? '';
+            if (tName.isNotEmpty) canonical.add(tName);
+          }
+        }
+        if (canonical.isEmpty) continue;
+        final idKey = key.toString().toLowerCase();
+        final nameKey = raw['name']?.toString().toLowerCase();
+        final existingId = _typesMap[idKey];
+        if (existingId == null || !listEquals(existingId, canonical)) {
+          _typesMap[idKey] = canonical;
+          updated++;
+        }
+        if (nameKey != null && nameKey.isNotEmpty) {
+          final existingName = _typesMap[nameKey];
+          if (existingName == null || !listEquals(existingName, canonical)) {
+            _typesMap[nameKey] = canonical;
+            updated++;
+          }
+        }
+      }
+      if (updated > 0) {
+        await metadataBox.put('types_map', _typesMap);
+        debugPrint('Repaired canonical type order for $updated types_map entries.');
+      }
+      await metadataBox.put('types_order_fixed_v1', true);
+    } catch (e) {
+      debugPrint('Error repairing types_map order: $e');
     }
   }
 
