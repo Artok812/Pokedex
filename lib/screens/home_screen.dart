@@ -13,6 +13,7 @@ import 'fakemon_island_screen.dart';
 import 'backup_screen.dart';
 import 'maps_screen.dart';
 import 'build_pokedex_screen.dart';
+import 'games_screen.dart';
 import '../providers/pokemon_provider.dart';
 import '../services/poke_api_service.dart';
 import '../utils/app_colors.dart';
@@ -50,6 +51,7 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     FakemonIslandScreen(isActive: _currentIndex == 8),
     const MapsScreen(),
     const BuildPokedexScreen(),
+    const GamesScreen(),
   ];
 
   void _selectRandomTypes() {
@@ -208,6 +210,11 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 icon: Icons.map_rounded,
                 title: 'Region Maps',
                 index: 9,
+              ),
+              _buildDrawerItem(
+                icon: Icons.sports_esports_rounded,
+                title: 'Games',
+                index: 11,
               ),
               ListTile(
                 leading: Icon(Icons.backup_rounded, color: Colors.grey[500]),
