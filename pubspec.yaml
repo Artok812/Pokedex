@@ -40,4 +40,6 @@ flutter:
     - assets/data/
     - assets/images/pokemon/
     - assets/images/pokemon_logo.png
+    - assets/images/trump_card_template.jpg
+    - assets/images/trump_card_template_mono.jpg
     - assets/images/maps/
