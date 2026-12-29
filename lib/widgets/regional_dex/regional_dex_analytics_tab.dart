@@ -1028,15 +1028,14 @@ class _RegionalDexAnalyticsTabState extends State<RegionalDexAnalyticsTab> {
       }
     }
 
-    final nonZero = coCounts.entries.where((e) => e.value > 0).toList()
+    final sortedEntries = coCounts.entries.toList()
       ..sort((a, b) {
         final cmp = b.value.compareTo(a.value);
         return cmp != 0 ? cmp : a.key.compareTo(b.key);
       });
-    final zeroCount = coCounts.values.where((v) => v == 0).length;
     final maxCount = math.max(
       1,
-      nonZero.fold<int>(0, (m, e) => math.max(m, e.value)),
+      sortedEntries.fold<int>(0, (m, e) => math.max(m, e.value)),
     );
 
     if (matching.isEmpty) {
@@ -1049,11 +1048,12 @@ class _RegionalDexAnalyticsTabState extends State<RegionalDexAnalyticsTab> {
     }
 
     return [
-      for (final item in nonZero)
+      for (final item in sortedEntries)
         Builder(
           builder: (context) {
             final coType = item.key;
             final count = item.value;
+            final isZero = count == 0;
             final ratio = count / maxCount;
             final typeColor = TypeColors.getColor(coType);
             final displayLabel =
@@ -1062,7 +1062,7 @@ class _RegionalDexAnalyticsTabState extends State<RegionalDexAnalyticsTab> {
                 (coType == targetType ? ' (Pure)' : '');
 
             return InkWell(
-              onTap: () => setState(() => _drillType2 = coType),
+              onTap: isZero ? null : () => setState(() => _drillType2 = coType),
               borderRadius: BorderRadius.circular(8),
               child: Container(
                 padding: const EdgeInsets.symmetric(
@@ -1078,8 +1078,8 @@ class _RegionalDexAnalyticsTabState extends State<RegionalDexAnalyticsTab> {
                         displayLabel,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: isZero ? Colors.grey[500] : Colors.white,
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                         ),
@@ -1102,8 +1102,8 @@ class _RegionalDexAnalyticsTabState extends State<RegionalDexAnalyticsTab> {
                       child: Text(
                         '$count',
                         textAlign: TextAlign.right,
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: isZero ? Colors.grey[500] : Colors.white,
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
                         ),
@@ -1114,14 +1114,6 @@ class _RegionalDexAnalyticsTabState extends State<RegionalDexAnalyticsTab> {
               ),
             );
           },
-        ),
-      if (zeroCount > 0)
-        Padding(
-          padding: const EdgeInsets.only(top: 6, left: 8),
-          child: Text(
-            '($zeroCount other types: 0)',
-            style: TextStyle(color: Colors.grey[500], fontSize: 11),
-          ),
         ),
     ];
   }
