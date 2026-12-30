@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -7,6 +10,7 @@ import '../models/pokemon_species.dart';
 import '../models/regional_dex.dart';
 import '../providers/pokemon_provider.dart';
 import '../providers/regional_dex_provider.dart';
+import '../services/regional_dex_csv_importer.dart';
 import '../utils/app_colors.dart';
 import '../widgets/regional_dex/dex_entry_pills.dart';
 import '../widgets/regional_dex/regional_dex_analytics_tab.dart';
@@ -138,6 +142,127 @@ class _BuildPokedexScreenState extends State<BuildPokedexScreen>
         setState(() => _highlightedPokemonId = null);
       }
     });
+  }
+
+  Future<void> _importCsv() async {
+    final dexProvider = context.read<RegionalDexProvider>();
+    final pokemonProvider = context.read<PokemonProvider>();
+    final activeDex = dexProvider.activeDex;
+    if (activeDex == null) return;
+
+    try {
+      final picked = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['csv'],
+        withData: true,
+      );
+      if (picked == null || picked.files.isEmpty) return;
+
+      final file = picked.files.first;
+      String content;
+      if (file.bytes != null) {
+        content = utf8.decode(file.bytes!, allowMalformed: true);
+      } else if (file.path != null && !kIsWeb) {
+        content = await File(file.path!).readAsString();
+      } else {
+        throw Exception('Could not read CSV file contents.');
+      }
+
+      if (pokemonProvider.allPokemonList.isEmpty) {
+        await pokemonProvider.searchPokemon('');
+      }
+
+      final result = RegionalDexCsvImporter.validateAndParse(
+        csvContent: content,
+        officialPokemonList: pokemonProvider.allPokemonList,
+        existingDexIds: activeDex.pokemonIds.toSet(),
+      );
+
+      if (!mounted) return;
+
+      if (!result.isSuccess) {
+        final shownErrors = result.errors.take(15).toList();
+        final extraCount = result.errors.length - shownErrors.length;
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            backgroundColor: AppColors.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            title: const Row(
+              children: [
+                Icon(Icons.error_outline_rounded, color: Colors.redAccent),
+                SizedBox(width: 8),
+                Text(
+                  'CSV Import Failed',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 18,
+                  ),
+                ),
+              ],
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'No Pokémon were imported because ${result.errors.length} ${result.errors.length == 1 ? 'error was' : 'errors were'} found:',
+                    style: const TextStyle(color: Colors.white70, fontSize: 13),
+                  ),
+                  const SizedBox(height: 10),
+                  for (final err in shownErrors)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Text(
+                        '• $err',
+                        style: const TextStyle(
+                          color: Colors.redAccent,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                  if (extraCount > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        '...and $extraCount more errors.',
+                        style: TextStyle(color: Colors.grey[400], fontSize: 12),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.black,
+                ),
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text(
+                  'OK',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
+
+      final added = dexProvider.appendManyPokemon(result.idsToInsert);
+      final skipped = result.skippedDuplicates + result.skippedAlreadyInDex;
+      final skippedNote =
+          skipped > 0 ? ' ($skipped duplicate/existing skipped)' : '';
+      _showSnack('Imported $added Pokémon$skippedNote.');
+    } catch (e) {
+      if (!mounted) return;
+      _showSnack('CSV import failed: $e');
+    }
   }
 
   void _showSnack(String message) {
@@ -422,6 +547,14 @@ class _BuildPokedexScreenState extends State<BuildPokedexScreen>
           onPressed: () => HomeScreen.scaffoldKey.currentState?.openDrawer(),
         ),
         title: const Text('Build Your Own Pokédex'),
+        actions: [
+          if (activeDex != null)
+            IconButton(
+              icon: const Icon(Icons.upload_file_rounded, color: Colors.white),
+              tooltip: 'Import CSV',
+              onPressed: _importCsv,
+            ),
+        ],
       ),
       body: SafeArea(
         bottom: true,

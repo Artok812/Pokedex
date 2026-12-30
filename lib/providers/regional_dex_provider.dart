@@ -160,6 +160,26 @@ class RegionalDexProvider with ChangeNotifier {
     return dex.pokemonIds.length;
   }
 
+  /// Appends multiple [pokemonIds] at the end of the active dex in order,
+  /// ignoring any that are already present. Returns how many were added.
+  int appendManyPokemon(List<int> pokemonIds) {
+    final dex = activeDex;
+    if (dex == null || pokemonIds.isEmpty) return 0;
+    final existing = dex.pokemonIds.toSet();
+    int added = 0;
+    for (final id in pokemonIds) {
+      if (existing.add(id)) {
+        dex.pokemonIds.add(id);
+        added++;
+      }
+    }
+    if (added > 0) {
+      _storage.saveDex(dex);
+      notifyListeners();
+    }
+    return added;
+  }
+
   /// Inserts [pokemonId] right after [_insertAfterSlotIndex] (or at end if
   /// no cursor is pinned), and advances the cursor so sequential additions
   /// stay grouped together. Returns the 1-based slot number if added, or null
