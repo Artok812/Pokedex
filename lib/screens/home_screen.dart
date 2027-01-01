@@ -14,6 +14,7 @@ import 'backup_screen.dart';
 import 'maps_screen.dart';
 import 'build_pokedex_screen.dart';
 import 'games_screen.dart';
+import '../widgets/dialogs/data_update_dialog.dart';
 import '../providers/pokemon_provider.dart';
 import '../services/poke_api_service.dart';
 import '../utils/app_colors.dart';
@@ -199,7 +200,7 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 icon: Icons.bolt_rounded,
                 title: 'Moves',
                 index: 4,
-              ),
+               ),
               _buildDrawerItem(
                 icon: Icons.backpack_rounded,
                 title: 'Items',
@@ -248,6 +249,21 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       _selectRandomTypes();
                     }
                   }
+                },
+              ),
+              ListTile(
+                leading: Icon(Icons.cloud_download_rounded, color: Colors.grey[500]),
+                title: const Text(
+                  'Check for Data Update',
+                  style: TextStyle(color: Colors.white),
+                ),
+                onTap: () {
+                  Navigator.pop(context); // Close drawer
+                  showDialog<void>(
+                    context: context,
+                    barrierDismissible: false,
+                    builder: (_) => const DataUpdateDialog(),
+                  );
                 },
               ),
             ],

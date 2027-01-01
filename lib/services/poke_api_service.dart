@@ -208,6 +208,56 @@ class PokeApiService {
     await _ensureDbLoaded();
   }
 
+  /// Safely closes only the official read-only Pokédex Hive boxes so an OTA
+  /// snapshot update can replace their `.hive` files without touching user data.
+  static Future<void> closeOfficialBoxesForUpdate() async {
+    _isDbLoaded = false;
+    _dbLoadCompleter = null;
+
+    Future<void> closeIfOpen(String name) async {
+      if (Hive.isBoxOpen(name)) {
+        await Hive.box(name).close();
+      }
+    }
+
+    Future<void> closeLazyIfOpen(String name) async {
+      if (Hive.isBoxOpen(name)) {
+        await Hive.lazyBox(name).close();
+      }
+    }
+
+    await closeLazyIfOpen('pokedex_pokemon');
+    await closeLazyIfOpen('pokedex_species');
+    await closeLazyIfOpen('pokedex_evolution_chains');
+    await closeIfOpen('pokedex_abilities');
+    await closeIfOpen('pokedex_moves_detail');
+    await closeIfOpen('pokedex_items_detail');
+    await closeIfOpen('pokedex_metadata');
+
+    _pokemonBox = null;
+    _speciesBox = null;
+    _evolutionBox = null;
+    _abilitiesBox = null;
+    _movesBox = null;
+    _itemsBox = null;
+    _metadataBox = null;
+    _allPokemon = null;
+    _typesMap = {};
+    _abilitiesList = [];
+    _itemsList = [];
+    _movesList = [];
+    _statsMap = {};
+    _varietyToSpeciesIdMap.clear();
+    _nameToIdMap.clear();
+  }
+
+  /// Reopens the official Pokédex Hive boxes after an OTA snapshot update.
+  static Future<void> reopenOfficialBoxesAfterUpdate() async {
+    _isDbLoaded = false;
+    _dbLoadCompleter = null;
+    await _ensureDbLoaded();
+  }
+
   static Future<void> _ensureDbLoaded() async {
     if (_isDbLoaded) return;
     if (_dbLoadCompleter != null) {
