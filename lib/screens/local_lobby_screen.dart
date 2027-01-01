@@ -8,6 +8,7 @@ import '../utils/app_colors.dart';
 import 'atlas_game_screen.dart';
 import 'stat_draft_game_screen.dart';
 import 'trump_cards_game_screen.dart';
+import 'whos_that_pokemon_screen.dart';
 
 class LocalLobbyScreen extends StatefulWidget {
   const LocalLobbyScreen({super.key});
@@ -111,11 +112,117 @@ class _LocalLobbyScreenState extends State<LocalLobbyScreen> {
           _isGameRouteOpen = false;
           _service.setLocalInGame(null);
         });
+      } else if (game == 'wtp' && names.isNotEmpty) {
+        final modeName = payload['mode'] as String? ?? 'firstGuess';
+        final mode = modeName == 'timeAttack'
+            ? WtpMode.timeAttack
+            : WtpMode.firstGuess;
+        final durationSeconds =
+            (payload['durationSeconds'] as num?)?.toInt() ?? 60;
+        final totalRounds = (payload['totalRounds'] as num?)?.toInt() ?? 10;
+        _isGameRouteOpen = true;
+        _service.setLocalInGame('wtp');
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => WhosThatPokemonScreen(
+              mode: mode,
+              durationSeconds: durationSeconds,
+              totalRounds: totalRounds,
+              playerNames: names,
+              multiplayerService: _service,
+              localPlayerIndex: localIdx >= 0 ? localIdx : 0,
+            ),
+          ),
+        ).then((_) {
+          _isGameRouteOpen = false;
+          _service.setLocalInGame(null);
+        });
       }
     }
   }
 
+  /// Deterministic fingerprint of the local official Pokémon dataset (count + FNV-1a hash).
+  Future<String> _computeLocalDataVersion() async {
+    final provider = context.read<PokemonProvider>();
+    if (provider.allPokemonList.isEmpty) {
+      try {
+        await provider.searchPokemon('');
+      } catch (_) {}
+    }
+    final list = provider.allPokemonList.toList()
+      ..sort((a, b) => a.id.compareTo(b.id));
+    int hash = 0x811c9dc5;
+    for (final p in list) {
+      final entry = '${p.id}:${p.name.toLowerCase()};';
+      for (int i = 0; i < entry.length; i++) {
+        hash ^= entry.codeUnitAt(i);
+        hash = (hash * 0x01000193) & 0xFFFFFFFF;
+      }
+    }
+    return '${list.length}-${hash.toRadixString(16).padLeft(8, '0')}';
+  }
+
+  Future<void> _hostWithVersion() async {
+    final version = await _computeLocalDataVersion();
+    if (!mounted) return;
+    await _service.hostLobby(_nameCtrl.text, dataVersion: version);
+  }
+
+  Future<void> _joinWithVersion(String address) async {
+    final version = await _computeLocalDataVersion();
+    if (!mounted) return;
+    await _service.joinLobby(address, _nameCtrl.text, dataVersion: version);
+  }
+
+  bool _blockIfVersionMismatch() {
+    if (!_service.hasDataVersionMismatch) return false;
+    final mismatched = _service.mismatchedPlayers;
+    final who = mismatched.isEmpty
+        ? 'Some players'
+        : mismatched.map((p) => p.name).join(', ');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: Colors.redAccent,
+        content: Text(
+          'Dataset mismatch ($who). Everyone must update their Pokémon data to the same version before playing.',
+        ),
+      ),
+    );
+    return true;
+  }
+
+  Future<void> _openWtpMultiplayerSetup() async {
+    if (_blockIfVersionMismatch()) return;
+    final names = _service.players.map((p) => p.name).toList();
+    if (names.length < 2) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Who's That Pokémon? needs at least 2 players in the lobby."),
+        ),
+      );
+      return;
+    }
+
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (_) => const _WtpMultiplayerSetupDialog(),
+    );
+    if (result == null || !mounted) return;
+
+    _service.setActiveGame('wtp', playerNames: names);
+    _service.sendGameEvent({
+      'event': 'start_game',
+      'game': 'wtp',
+      'players': names,
+      'mode': result['mode'],
+      'durationSeconds': result['durationSeconds'],
+      'totalRounds': result['totalRounds'],
+    });
+  }
+
   Future<void> _openTrumpCardsSetup() async {
+    if (_blockIfVersionMismatch()) return;
     final lobbyNames = _service.players.map((p) => p.name).toList();
     if (lobbyNames.length < 2) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -161,6 +268,7 @@ class _LocalLobbyScreenState extends State<LocalLobbyScreen> {
   }
 
   void _launchGameFromLobby(String game) {
+    if (_blockIfVersionMismatch()) return;
     final names = _service.players.map((p) => p.name).toList();
     if (game == 'atlas' && names.length < 2) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -341,9 +449,7 @@ class _LocalLobbyScreenState extends State<LocalLobbyScreen> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                onPressed: isConnecting
-                    ? null
-                    : () => _service.hostLobby(_nameCtrl.text),
+                onPressed: isConnecting ? null : _hostWithVersion,
                 icon: const Icon(Icons.router_rounded),
                 label: const Text(
                   'Host Lobby',
@@ -458,10 +564,7 @@ class _LocalLobbyScreenState extends State<LocalLobbyScreen> {
                           ),
                           onPressed: isConnecting
                               ? null
-                              : () => _service.joinLobby(
-                                    lobby.address,
-                                    _nameCtrl.text,
-                                  ),
+                              : () => _joinWithVersion(lobby.address),
                           child: const Text(
                             'Join',
                             style: TextStyle(fontWeight: FontWeight.bold),
@@ -527,7 +630,7 @@ class _LocalLobbyScreenState extends State<LocalLobbyScreen> {
                   ),
                   onPressed: isConnecting
                       ? null
-                      : () => _service.joinLobby(_ipCtrl.text, _nameCtrl.text),
+                      : () => _joinWithVersion(_ipCtrl.text),
                   icon: isConnecting
                       ? const SizedBox(
                           width: 16,
@@ -670,21 +773,39 @@ class _LocalLobbyScreenState extends State<LocalLobbyScreen> {
             itemCount: _service.players.length,
             itemBuilder: (context, idx) {
               final p = _service.players[idx];
+              final hostVer = _service.hostDataVersion ?? '';
+              final isOutOfSync =
+                  _service.hasDataVersionMismatch && p.dataVersion != hostVer;
               return Container(
                 margin: const EdgeInsets.only(right: 8, top: 4, bottom: 4),
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: AppColors.surface,
+                  color: isOutOfSync
+                      ? Colors.redAccent.withValues(alpha: 0.14)
+                      : AppColors.surface,
                   borderRadius: BorderRadius.circular(99),
                   border: Border.all(
-                    color: p.isHost ? AppColors.primary : Colors.grey[800]!,
+                    color: isOutOfSync
+                        ? Colors.redAccent
+                        : p.isHost
+                            ? AppColors.primary
+                            : Colors.grey[800]!,
                   ),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (p.isHost)
+                    if (isOutOfSync)
+                      const Padding(
+                        padding: EdgeInsets.only(right: 5),
+                        child: Icon(
+                          Icons.warning_amber_rounded,
+                          size: 14,
+                          color: Colors.redAccent,
+                        ),
+                      )
+                    else if (p.isHost)
                       const Padding(
                         padding: EdgeInsets.only(right: 5),
                         child: Icon(
@@ -696,7 +817,7 @@ class _LocalLobbyScreenState extends State<LocalLobbyScreen> {
                     Text(
                       p.inGame == null
                           ? p.name
-                          : '${p.name} • In ${p.inGame == 'atlas' ? 'Atlas' : p.inGame == 'trump_cards' ? 'Trump' : 'Draft'}',
+                          : '${p.name} • In ${p.inGame == 'atlas' ? 'Atlas' : p.inGame == 'trump_cards' ? 'Trump' : p.inGame == 'wtp' ? 'WTP' : 'Draft'}',
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 12,
@@ -740,13 +861,58 @@ class _LocalLobbyScreenState extends State<LocalLobbyScreen> {
                 },
                 icon: const Icon(Icons.replay_circle_filled_rounded, size: 18),
                 label: Text(
-                  'Rejoin ${_service.activeGame == 'atlas' ? 'Pokémon Atlas' : _service.activeGame == 'trump_cards' ? 'Trump Cards' : 'Stat Draft'}',
+                  'Rejoin ${_service.activeGame == 'atlas' ? 'Pokémon Atlas' : _service.activeGame == 'trump_cards' ? 'Trump Cards' : _service.activeGame == 'wtp' ? "Who's That Pokémon?" : 'Stat Draft'}',
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 13,
                   ),
                 ),
               ),
+            ),
+          ),
+
+        // Data version mismatch banner (locks all games until everyone matches)
+        if (_service.hasDataVersionMismatch)
+          Container(
+            margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.redAccent.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: Colors.redAccent.withValues(alpha: 0.65),
+              ),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(
+                  Icons.sync_problem_rounded,
+                  color: Colors.redAccent,
+                  size: 20,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    () {
+                      final mismatched = _service.mismatchedPlayers;
+                      final names = mismatched.map((p) => p.name).join(', ');
+                      final isMeOutOfSync = mismatched.any(
+                        (p) => p.id == _service.localId,
+                      );
+                      if (isMeOutOfSync) {
+                        return 'Your Pokémon data version does not match the host. Please update your data before playing.';
+                      }
+                      return 'Dataset mismatch: $names ${mismatched.length == 1 ? 'has' : 'have'} a different Pokémon data version. Games are locked until everyone updates to the same version.';
+                    }(),
+                    style: const TextStyle(
+                      color: Colors.redAccent,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
 
@@ -768,7 +934,8 @@ class _LocalLobbyScreenState extends State<LocalLobbyScreen> {
                             borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                        onPressed: _service.players.length >= 2
+                        onPressed: _service.players.length >= 2 &&
+                                !_service.hasDataVersionMismatch
                             ? () => _launchGameFromLobby('atlas')
                             : null,
                         icon: const Icon(Icons.link_rounded, size: 18),
@@ -792,7 +959,9 @@ class _LocalLobbyScreenState extends State<LocalLobbyScreen> {
                             borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                        onPressed: () => _launchGameFromLobby('stat_draft'),
+                        onPressed: !_service.hasDataVersionMismatch
+                            ? () => _launchGameFromLobby('stat_draft')
+                            : null,
                         icon: const Icon(Icons.bar_chart_rounded, size: 18),
                         label: const Text(
                           'Play Stat Draft',
@@ -806,29 +975,58 @@ class _LocalLobbyScreenState extends State<LocalLobbyScreen> {
                   ],
                 ),
                 const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFE5C97B),
-                      foregroundColor: Colors.black,
-                      padding: const EdgeInsets.symmetric(vertical: 11),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFFE5C97B),
+                          foregroundColor: Colors.black,
+                          padding: const EdgeInsets.symmetric(vertical: 11),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: _service.players.length >= 2 &&
+                                !_service.hasDataVersionMismatch
+                            ? _openTrumpCardsSetup
+                            : null,
+                        icon: const Icon(Icons.style_rounded, size: 18),
+                        label: const Text(
+                          'Trump Cards',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
                       ),
                     ),
-                    onPressed: _service.players.length >= 2
-                        ? _openTrumpCardsSetup
-                        : null,
-                    icon: const Icon(Icons.style_rounded, size: 18),
-                    label: const Text(
-                      'Play Trump Cards',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.purpleAccent,
+                          foregroundColor: Colors.black,
+                          padding: const EdgeInsets.symmetric(vertical: 11),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: _service.players.length >= 2 &&
+                                !_service.hasDataVersionMismatch
+                            ? _openWtpMultiplayerSetup
+                            : null,
+                        icon: const Icon(Icons.help_outline_rounded, size: 18),
+                        label: const Text(
+                          "Who's That?",
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
               ],
             ),
@@ -933,6 +1131,177 @@ class _LocalLobbyScreenState extends State<LocalLobbyScreen> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _WtpMultiplayerSetupDialog extends StatefulWidget {
+  const _WtpMultiplayerSetupDialog();
+
+  @override
+  State<_WtpMultiplayerSetupDialog> createState() =>
+      _WtpMultiplayerSetupDialogState();
+}
+
+class _WtpMultiplayerSetupDialogState extends State<_WtpMultiplayerSetupDialog> {
+  WtpMode _mode = WtpMode.firstGuess;
+  final TextEditingController _valueCtrl = TextEditingController(text: '10');
+
+  @override
+  void dispose() {
+    _valueCtrl.dispose();
+    super.dispose();
+  }
+
+  void _start() {
+    final parsed = int.tryParse(_valueCtrl.text.trim()) ??
+        (_mode == WtpMode.timeAttack ? 60 : 10);
+    Navigator.pop(context, {
+      'mode': _mode.name,
+      'durationSeconds': _mode == WtpMode.timeAttack ? parsed.clamp(10, 600) : 60,
+      'totalRounds': _mode == WtpMode.firstGuess ? parsed.clamp(1, 50) : 10,
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor: AppColors.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    "Who's That Pokémon?",
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded, color: Colors.white70),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: ChoiceChip(
+                      label: const Center(child: Text('First Guess')),
+                      selected: _mode == WtpMode.firstGuess,
+                      selectedColor: Colors.purpleAccent,
+                      backgroundColor: AppColors.background,
+                      labelStyle: TextStyle(
+                        color: _mode == WtpMode.firstGuess
+                            ? Colors.black
+                            : Colors.white70,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      onSelected: (_) {
+                        setState(() {
+                          _mode = WtpMode.firstGuess;
+                          _valueCtrl.text = '10';
+                        });
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ChoiceChip(
+                      label: const Center(child: Text('Time Attack')),
+                      selected: _mode == WtpMode.timeAttack,
+                      selectedColor: Colors.purpleAccent,
+                      backgroundColor: AppColors.background,
+                      labelStyle: TextStyle(
+                        color: _mode == WtpMode.timeAttack
+                            ? Colors.black
+                            : Colors.white70,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      onSelected: (_) {
+                        setState(() {
+                          _mode = WtpMode.timeAttack;
+                          _valueCtrl.text = '60';
+                        });
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Text(
+                _mode == WtpMode.firstGuess
+                    ? 'Number of rounds (10s each, ping-fair timer)'
+                    : 'Duration in seconds (same sequence for everyone)',
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                controller: _valueCtrl,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                style: const TextStyle(color: Colors.white, fontSize: 16),
+                decoration: InputDecoration(
+                  filled: true,
+                  fillColor: AppColors.background,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text(
+                      'Cancel',
+                      style: TextStyle(color: Colors.grey),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.purpleAccent,
+                      foregroundColor: Colors.black,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 12,
+                      ),
+                    ),
+                    onPressed: _start,
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: const Text(
+                      'Start Game',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

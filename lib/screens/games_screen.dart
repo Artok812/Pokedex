@@ -3,11 +3,19 @@ import 'package:flutter/services.dart';
 import '../utils/app_colors.dart';
 import 'atlas_game_screen.dart';
 import 'stat_draft_game_screen.dart';
+import 'whos_that_pokemon_screen.dart';
 import 'local_lobby_screen.dart';
 import 'home_screen.dart';
 
 class GamesScreen extends StatelessWidget {
   const GamesScreen({super.key});
+
+  void _openWtpSoloSetup(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (_) => const _WtpSoloSetupDialog(),
+    );
+  }
 
   void _openAtlasSetup(BuildContext context) {
     showDialog(
@@ -87,7 +95,190 @@ class GamesScreen extends StatelessWidget {
             trailingIcon: Icons.play_arrow_rounded,
             onTap: () => _openStatDraftSetup(context),
           ),
+          const SizedBox(height: 14),
+          // 4. Who's That Pokémon? (Solo)
+          _GameCard(
+            title: "Who's That Pokémon?",
+            description:
+                'Guess official Pokémon from their silhouettes with instant auto-accept! Time Attack or 10s Endless.',
+            icon: Icons.help_outline_rounded,
+            accentColor: Colors.purpleAccent,
+            trailingIcon: Icons.play_arrow_rounded,
+            onTap: () => _openWtpSoloSetup(context),
+          ),
         ],
+      ),
+    );
+  }
+}
+
+class _WtpSoloSetupDialog extends StatefulWidget {
+  const _WtpSoloSetupDialog();
+
+  @override
+  State<_WtpSoloSetupDialog> createState() => _WtpSoloSetupDialogState();
+}
+
+class _WtpSoloSetupDialogState extends State<_WtpSoloSetupDialog> {
+  WtpMode _mode = WtpMode.timeAttack;
+  final TextEditingController _secondsCtrl = TextEditingController(text: '60');
+
+  @override
+  void dispose() {
+    _secondsCtrl.dispose();
+    super.dispose();
+  }
+
+  void _start() {
+    final secs = int.tryParse(_secondsCtrl.text.trim()) ?? 60;
+    final clampedSecs = secs < 10 ? 10 : secs;
+    Navigator.pop(context);
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => WhosThatPokemonScreen(
+          mode: _mode,
+          durationSeconds: clampedSecs,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor: AppColors.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    "Who's That Pokémon?",
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded, color: Colors.white70),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: ChoiceChip(
+                      label: const Center(child: Text('Time Attack')),
+                      selected: _mode == WtpMode.timeAttack,
+                      selectedColor: Colors.purpleAccent,
+                      backgroundColor: AppColors.background,
+                      labelStyle: TextStyle(
+                        color: _mode == WtpMode.timeAttack
+                            ? Colors.black
+                            : Colors.white70,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      onSelected: (_) =>
+                          setState(() => _mode = WtpMode.timeAttack),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ChoiceChip(
+                      label: const Center(child: Text('Endless (10s)')),
+                      selected: _mode == WtpMode.endless,
+                      selectedColor: Colors.purpleAccent,
+                      backgroundColor: AppColors.background,
+                      labelStyle: TextStyle(
+                        color: _mode == WtpMode.endless
+                            ? Colors.black
+                            : Colors.white70,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      onSelected: (_) => setState(() => _mode = WtpMode.endless),
+                    ),
+                  ),
+                ],
+              ),
+              if (_mode == WtpMode.timeAttack) ...[
+                const SizedBox(height: 14),
+                const Text(
+                  'Duration (seconds)',
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: _secondsCtrl,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  style: const TextStyle(color: Colors.white, fontSize: 16),
+                  decoration: InputDecoration(
+                    filled: true,
+                    fillColor: AppColors.background,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+              ] else ...[
+                const SizedBox(height: 12),
+                Text(
+                  'You get 10 seconds per silhouette. Guess as many in a row as you can!',
+                  style: TextStyle(color: Colors.grey[400], fontSize: 12),
+                ),
+              ],
+              const SizedBox(height: 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text(
+                      'Cancel',
+                      style: TextStyle(color: Colors.grey),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.purpleAccent,
+                      foregroundColor: Colors.black,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 12,
+                      ),
+                    ),
+                    onPressed: _start,
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: const Text(
+                      'Start',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

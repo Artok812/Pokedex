@@ -11,12 +11,14 @@ class LobbyPlayer {
   final String name;
   final bool isHost;
   final String? inGame; // null = in lobby, 'atlas', 'stat_draft'
+  final String dataVersion;
 
   const LobbyPlayer({
     required this.id,
     required this.name,
     required this.isHost,
     this.inGame,
+    this.dataVersion = '',
   });
 
   LobbyPlayer copyWith({
@@ -25,12 +27,14 @@ class LobbyPlayer {
     bool? isHost,
     String? inGame,
     bool clearInGame = false,
+    String? dataVersion,
   }) =>
       LobbyPlayer(
         id: id ?? this.id,
         name: name ?? this.name,
         isHost: isHost ?? this.isHost,
         inGame: clearInGame ? null : (inGame ?? this.inGame),
+        dataVersion: dataVersion ?? this.dataVersion,
       );
 
   Map<String, dynamic> toJson() => {
@@ -38,6 +42,7 @@ class LobbyPlayer {
         'name': name,
         'isHost': isHost,
         'inGame': inGame,
+        'dataVersion': dataVersion,
       };
 
   factory LobbyPlayer.fromJson(Map<String, dynamic> json) => LobbyPlayer(
@@ -45,6 +50,7 @@ class LobbyPlayer {
         name: json['name'] as String? ?? 'Player',
         isHost: json['isHost'] as bool? ?? false,
         inGame: json['inGame'] as String?,
+        dataVersion: json['dataVersion'] as String? ?? '',
       );
 }
 
@@ -113,6 +119,7 @@ class LocalMultiplayerService extends ChangeNotifier {
 
   LocalLobbyRole _role = LocalLobbyRole.idle;
   String _localName = 'Player';
+  String _localDataVersion = '';
   String? _localInGame;
   String? _activeGame;
   List<String> _activeGamePlayers = [];
@@ -132,6 +139,24 @@ class LocalMultiplayerService extends ChangeNotifier {
   LocalLobbyRole get role => _role;
   String get localId => _localId;
   String get localName => _localName;
+  String get localDataVersion => _localDataVersion;
+  String? get hostDataVersion {
+    final host = _players.where((p) => p.isHost).firstOrNull;
+    return host?.dataVersion;
+  }
+
+  /// True when any two players in the lobby have different Pokémon datasets.
+  bool get hasDataVersionMismatch {
+    if (_players.length < 2) return false;
+    final versions = _players.map((p) => p.dataVersion).toSet();
+    return versions.length > 1;
+  }
+
+  /// Players whose dataset version differs from the host's.
+  List<LobbyPlayer> get mismatchedPlayers {
+    final target = hostDataVersion ?? '';
+    return _players.where((p) => p.dataVersion != target).toList();
+  }
   String? get activeGame => _activeGame;
   List<String> get activeGamePlayers => List.unmodifiable(_activeGamePlayers);
   List<String> get localIps => List.unmodifiable(_localIps);
@@ -355,7 +380,7 @@ class LocalMultiplayerService extends ChangeNotifier {
     });
   }
 
-  Future<void> hostLobby(String hostName) async {
+  Future<void> hostLobby(String hostName, {String dataVersion = ''}) async {
     if (kIsWeb) {
       _error = 'Hosting a local lobby is not supported on Web.';
       notifyListeners();
@@ -372,6 +397,7 @@ class LocalMultiplayerService extends ChangeNotifier {
     await disconnect(notify: false);
     stopDiscovery(notify: false);
     _localName = trimmedName;
+    _localDataVersion = dataVersion;
     _localInGame = null;
     _activeGame = null;
     _activeGamePlayers = [];
@@ -485,6 +511,7 @@ class LocalMultiplayerService extends ChangeNotifier {
       case 'join':
         final requestedName = (msg['name'] as String? ?? '').trim();
         final requestedId = msg['id'] as String? ?? socketKey;
+        final requestedDataVersion = msg['dataVersion'] as String? ?? '';
         if (requestedName.isEmpty) {
           _sendToSocket(socket, {
             'type': 'error',
@@ -530,6 +557,7 @@ class LocalMultiplayerService extends ChangeNotifier {
           name: requestedName,
           isHost: false,
           inGame: null,
+          dataVersion: requestedDataVersion,
         );
         _clientPlayers[socketKey] = player;
         _rebuildHostPlayerList();
@@ -653,6 +681,7 @@ class LocalMultiplayerService extends ChangeNotifier {
         name: _localName,
         isHost: true,
         inGame: _localInGame,
+        dataVersion: _localDataVersion,
       ),
       ..._clientPlayers.values,
     ];
@@ -714,7 +743,11 @@ class LocalMultiplayerService extends ChangeNotifier {
     }
   }
 
-  Future<void> joinLobby(String rawAddress, String playerName) async {
+  Future<void> joinLobby(
+    String rawAddress,
+    String playerName, {
+    String dataVersion = '',
+  }) async {
     if (kIsWeb) {
       _error = 'Joining a raw LAN socket is not supported on Web.';
       notifyListeners();
@@ -737,6 +770,7 @@ class LocalMultiplayerService extends ChangeNotifier {
     await disconnect(notify: false);
     stopDiscovery(notify: false);
     _localName = trimmedName;
+    _localDataVersion = dataVersion;
     _localInGame = null;
     _error = null;
     _lastPingMs = null;
@@ -802,6 +836,7 @@ class LocalMultiplayerService extends ChangeNotifier {
         'type': 'join',
         'id': _localId,
         'name': _localName,
+        'dataVersion': _localDataVersion,
       });
       _addSystemMessage('Connected to $_connectedAddress.');
       _startHeartbeat();
