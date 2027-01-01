@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import '../models/pokemon.dart';
 import '../models/roster.dart';
 import '../services/roster_storage_service.dart';
@@ -28,6 +29,21 @@ class RosterProvider with ChangeNotifier {
     _loadRosters();
   }
 
+  void _saveActiveRosterId(String? id) {
+    if (!Hive.isBoxOpen('ui_state_box')) return;
+    final box = Hive.box<String>('ui_state_box');
+    if (id == null) {
+      box.delete('last_active_roster_id');
+    } else {
+      box.put('last_active_roster_id', id);
+    }
+  }
+
+  String? _loadActiveRosterId() {
+    if (!Hive.isBoxOpen('ui_state_box')) return null;
+    return Hive.box<String>('ui_state_box').get('last_active_roster_id');
+  }
+
   void _loadRosters() {
     _rosters = RosterStorageService.loadAllRosters();
     if (_rosters.isEmpty) {
@@ -35,14 +51,21 @@ class RosterProvider with ChangeNotifier {
       _rosters.add(defaultRoster);
       _activeRosterId = defaultRoster.id;
       RosterStorageService.saveRoster(defaultRoster);
+      _saveActiveRosterId(_activeRosterId);
     } else {
-      _activeRosterId = _rosters.first.id;
+      final savedId = _loadActiveRosterId();
+      if (savedId != null && _rosters.any((r) => r.id == savedId)) {
+        _activeRosterId = savedId;
+      } else {
+        _activeRosterId = _rosters.first.id;
+      }
     }
     notifyListeners();
   }
 
   void setActiveRoster(String id) {
     _activeRosterId = id;
+    _saveActiveRosterId(id);
     notifyListeners();
   }
 
@@ -50,6 +73,7 @@ class RosterProvider with ChangeNotifier {
     final roster = RotatingRoster(name: name);
     _rosters.insert(0, roster); // Add to top
     _activeRosterId = roster.id;
+    _saveActiveRosterId(_activeRosterId);
     RosterStorageService.saveRoster(roster);
     RosterStorageService.saveRosterOrder(_rosters.map((r) => r.id).toList());
     notifyListeners();
@@ -59,6 +83,7 @@ class RosterProvider with ChangeNotifier {
     _rosters.removeWhere((r) => r.id == id);
     if (_activeRosterId == id) {
       _activeRosterId = _rosters.isNotEmpty ? _rosters.first.id : null;
+      _saveActiveRosterId(_activeRosterId);
     }
     RosterStorageService.deleteRoster(id);
     RosterStorageService.saveRosterOrder(_rosters.map((r) => r.id).toList());

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import '../models/pokemon.dart';
 import '../models/team.dart';
 import '../models/team_member.dart';
@@ -27,6 +28,21 @@ class TeamProvider with ChangeNotifier {
     _loadTeams();
   }
 
+  void _saveActiveTeamId(String? id) {
+    if (!Hive.isBoxOpen('ui_state_box')) return;
+    final box = Hive.box<String>('ui_state_box');
+    if (id == null) {
+      box.delete('last_active_team_id');
+    } else {
+      box.put('last_active_team_id', id);
+    }
+  }
+
+  String? _loadActiveTeamId() {
+    if (!Hive.isBoxOpen('ui_state_box')) return null;
+    return Hive.box<String>('ui_state_box').get('last_active_team_id');
+  }
+
   void _loadTeams() {
     _teams = TeamStorageService.loadAllTeams();
     if (_teams.isEmpty) {
@@ -34,14 +50,21 @@ class TeamProvider with ChangeNotifier {
       _teams.add(defaultTeam);
       _activeTeamId = defaultTeam.id;
       TeamStorageService.saveTeam(defaultTeam);
+      _saveActiveTeamId(_activeTeamId);
     } else {
-      _activeTeamId = _teams.first.id;
+      final savedId = _loadActiveTeamId();
+      if (savedId != null && _teams.any((t) => t.id == savedId)) {
+        _activeTeamId = savedId;
+      } else {
+        _activeTeamId = _teams.first.id;
+      }
     }
     notifyListeners();
   }
 
   void setActiveTeam(String id) {
     _activeTeamId = id;
+    _saveActiveTeamId(id);
     notifyListeners();
   }
 
@@ -49,6 +72,7 @@ class TeamProvider with ChangeNotifier {
     final team = PokemonTeam(name: name);
     _teams.insert(0, team); // Add to top
     _activeTeamId = team.id;
+    _saveActiveTeamId(_activeTeamId);
     TeamStorageService.saveTeam(team);
     TeamStorageService.saveTeamOrder(_teams.map((t) => t.id).toList());
     notifyListeners();
@@ -58,6 +82,7 @@ class TeamProvider with ChangeNotifier {
     _teams.removeWhere((t) => t.id == id);
     if (_activeTeamId == id) {
       _activeTeamId = _teams.isNotEmpty ? _teams.first.id : null;
+      _saveActiveTeamId(_activeTeamId);
     }
     TeamStorageService.deleteTeam(id);
     TeamStorageService.saveTeamOrder(_teams.map((t) => t.id).toList());

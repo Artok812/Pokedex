@@ -21,6 +21,8 @@ import 'home_screen.dart';
 import 'pokemon_detail_screen.dart';
 
 class BuildPokedexScreen extends StatefulWidget {
+  static BuildPokedexScreenState? activeState;
+
   final int Function(int id)? statTotalLookup;
   final Map<String, int> Function(int id)? statMapLookup;
   final Future<PokemonSpecies> Function(int speciesId)? fetchSpecies;
@@ -37,10 +39,10 @@ class BuildPokedexScreen extends StatefulWidget {
   });
 
   @override
-  State<BuildPokedexScreen> createState() => _BuildPokedexScreenState();
+  State<BuildPokedexScreen> createState() => BuildPokedexScreenState();
 }
 
-class _BuildPokedexScreenState extends State<BuildPokedexScreen>
+class BuildPokedexScreenState extends State<BuildPokedexScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   final ScrollController _seqScrollController = ScrollController();
@@ -61,11 +63,21 @@ class _BuildPokedexScreenState extends State<BuildPokedexScreen>
   @override
   void initState() {
     super.initState();
+    BuildPokedexScreen.activeState = this;
     _tabController = TabController(length: 4, vsync: this);
     if (Hive.isBoxOpen('fakemon_box')) {
       _fakemonListenable = Hive.box<String>('fakemon_box').listenable();
       _fakemonListenable!.addListener(_onFakemonBoxChanged);
     }
+  }
+
+  /// Returns true if back was handled by returning to the Sequence tab.
+  bool handleBack() {
+    if (_tabController.index != 0) {
+      _tabController.animateTo(0);
+      return true;
+    }
+    return false;
   }
 
   void _onFakemonBoxChanged() {
@@ -77,6 +89,9 @@ class _BuildPokedexScreenState extends State<BuildPokedexScreen>
 
   @override
   void dispose() {
+    if (BuildPokedexScreen.activeState == this) {
+      BuildPokedexScreen.activeState = null;
+    }
     _fakemonListenable?.removeListener(_onFakemonBoxChanged);
     _tabController.dispose();
     _seqScrollController.dispose();

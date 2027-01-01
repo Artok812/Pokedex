@@ -110,6 +110,10 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       canPop: _currentIndex == 0,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
+        if (_currentIndex == 10 &&
+            (BuildPokedexScreen.activeState?.handleBack() ?? false)) {
+          return;
+        }
         if (_currentIndex != 0) {
           setState(() {
             if (_currentIndex == 7) {
@@ -182,9 +186,9 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 index: 10,
               ),
               _buildDrawerItem(
-                icon: Icons.compare_arrows_rounded,
-                title: 'Compare Pokémon',
-                index: 7,
+                icon: Icons.sports_esports_rounded,
+                title: 'Games',
+                index: 11,
               ),
               _buildDrawerItem(
                 icon: Icons.star_rounded,
@@ -207,14 +211,14 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 index: 6,
               ),
               _buildDrawerItem(
+                icon: Icons.compare_arrows_rounded,
+                title: 'Compare Pokémon',
+                index: 7,
+              ),
+              _buildDrawerItem(
                 icon: Icons.map_rounded,
                 title: 'Region Maps',
                 index: 9,
-              ),
-              _buildDrawerItem(
-                icon: Icons.sports_esports_rounded,
-                title: 'Games',
-                index: 11,
               ),
               ListTile(
                 leading: Icon(Icons.backup_rounded, color: Colors.grey[500]),

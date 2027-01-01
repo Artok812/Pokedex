@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import '../models/pokemon.dart';
 import '../models/regional_dex.dart';
 import '../services/fakemon_storage_service.dart';
@@ -35,12 +36,33 @@ class RegionalDexProvider with ChangeNotifier {
     _loadDexes();
   }
 
+  void _saveActiveDexId(String? id) {
+    if (!Hive.isBoxOpen('ui_state_box')) return;
+    final box = Hive.box<String>('ui_state_box');
+    if (id == null) {
+      box.delete('last_active_dex_id');
+    } else {
+      box.put('last_active_dex_id', id);
+    }
+  }
+
+  String? _loadActiveDexId() {
+    if (!Hive.isBoxOpen('ui_state_box')) return null;
+    return Hive.box<String>('ui_state_box').get('last_active_dex_id');
+  }
+
   void _loadDexes() {
     _dexes = _storage.loadAllDexes();
     if (_dexes.isEmpty) {
       _activeDexId = null;
+      _saveActiveDexId(null);
     } else if (_activeDexId == null || !_dexes.any((d) => d.id == _activeDexId)) {
-      _activeDexId = _dexes.first.id;
+      final savedId = _loadActiveDexId();
+      if (savedId != null && _dexes.any((d) => d.id == savedId)) {
+        _activeDexId = savedId;
+      } else {
+        _activeDexId = _dexes.first.id;
+      }
     }
     _clampCursor();
     notifyListeners();
@@ -61,6 +83,7 @@ class RegionalDexProvider with ChangeNotifier {
   void setActiveDex(String id) {
     if (_activeDexId == id) return;
     _activeDexId = id;
+    _saveActiveDexId(id);
     _insertAfterSlotIndex = null;
     notifyListeners();
   }
@@ -71,6 +94,7 @@ class RegionalDexProvider with ChangeNotifier {
     final dex = RegionalDex(name: trimmed);
     _dexes.insert(0, dex);
     _activeDexId = dex.id;
+    _saveActiveDexId(dex.id);
     _insertAfterSlotIndex = null;
     _storage.saveDex(dex);
     _storage.saveDexOrder(_dexes.map((d) => d.id).toList());
@@ -91,6 +115,7 @@ class RegionalDexProvider with ChangeNotifier {
     _dexes.removeWhere((d) => d.id == id);
     if (_activeDexId == id) {
       _activeDexId = _dexes.isNotEmpty ? _dexes.first.id : null;
+      _saveActiveDexId(_activeDexId);
       _insertAfterSlotIndex = null;
     }
     _storage.deleteDex(id);

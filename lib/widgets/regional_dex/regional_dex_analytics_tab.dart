@@ -43,7 +43,6 @@ class RegionalDexAnalyticsTab extends StatefulWidget {
 }
 
 class _RegionalDexAnalyticsTabState extends State<RegionalDexAnalyticsTab> {
-  bool _primaryTypesOnly = false;
   bool _showAverageStats = false;
   String? _drillType1;
   String? _drillType2;
@@ -707,39 +706,54 @@ class _RegionalDexAnalyticsTabState extends State<RegionalDexAnalyticsTab> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Wrap(
-                  spacing: 10,
+                  spacing: 8,
                   runSpacing: 8,
                   children: [
                     for (final entry in group.entries)
                       InkWell(
                         onTap: () => widget.onOpenDetail(entry.id),
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(10),
                         child: Container(
+                          width: 76,
+                          height: 84,
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 4,
+                            horizontal: 4,
+                            vertical: 6,
                           ),
                           decoration: BoxDecoration(
                             color: AppColors.surface,
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: BorderRadius.circular(10),
                             border: Border.all(
                               color: Colors.white.withValues(alpha: 0.08),
                             ),
                           ),
                           child: Column(
-                            mainAxisSize: MainAxisSize.min,
+                            mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              OfflineImage(
-                                pokemonId: entry.id,
-                                width: 42,
-                                height: 42,
+                              Container(
+                                width: 44,
+                                height: 44,
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.06),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                alignment: Alignment.center,
+                                child: OfflineImage(
+                                  pokemonId: entry.id,
+                                  width: 40,
+                                  height: 40,
+                                ),
                               ),
-                              const SizedBox(height: 2),
+                              const SizedBox(height: 4),
                               Text(
                                 entry.name,
+                                maxLines: 2,
+                                textAlign: TextAlign.center,
+                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   color: Colors.white,
-                                  fontSize: 10,
+                                  fontSize: 9.5,
+                                  height: 1.1,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -786,9 +800,9 @@ class _RegionalDexAnalyticsTabState extends State<RegionalDexAnalyticsTab> {
 
   Widget _buildTypeSectionHeader() {
     if (_drillType1 == null) {
-      return Row(
+      return const Row(
         children: [
-          const Expanded(
+          Expanded(
             child: Text(
               '18-TYPE BREAKDOWN',
               style: TextStyle(
@@ -798,36 +812,6 @@ class _RegionalDexAnalyticsTabState extends State<RegionalDexAnalyticsTab> {
                 letterSpacing: 0.6,
               ),
             ),
-          ),
-          ToggleButtons(
-            isSelected: [!_primaryTypesOnly, _primaryTypesOnly],
-            onPressed: (index) {
-              setState(() => _primaryTypesOnly = index == 1);
-            },
-            borderRadius: BorderRadius.circular(8),
-            constraints: const BoxConstraints(
-              minHeight: 28,
-              minWidth: 74,
-            ),
-            selectedColor: Colors.black,
-            fillColor: AppColors.accent,
-            color: Colors.grey[400],
-            borderColor: Colors.white.withValues(alpha: 0.14),
-            selectedBorderColor: AppColors.accent,
-            textStyle: const TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-            ),
-            children: const [
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: 6),
-                child: Text('All Typings'),
-              ),
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: 6),
-                child: Text('Primary Only'),
-              ),
-            ],
           ),
         ],
       );
@@ -926,9 +910,7 @@ class _RegionalDexAnalyticsTabState extends State<RegionalDexAnalyticsTab> {
       if (entry.type1 != null && counts.containsKey(entry.type1)) {
         counts[entry.type1!] = counts[entry.type1!]! + 1;
       }
-      if (!_primaryTypesOnly &&
-          entry.type2 != null &&
-          counts.containsKey(entry.type2)) {
+      if (entry.type2 != null && counts.containsKey(entry.type2)) {
         counts[entry.type2!] = counts[entry.type2!]! + 1;
       }
     }

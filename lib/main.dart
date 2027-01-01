@@ -38,6 +38,7 @@ void main() async {
   };
 
   await Hive.initFlutter();
+  await Hive.openBox<String>('ui_state_box');
   await TeamStorageService.init();
   await RosterStorageService.init();
   await RegionalDexStorageService.init();

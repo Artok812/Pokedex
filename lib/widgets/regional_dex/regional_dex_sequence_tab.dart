@@ -95,7 +95,7 @@ class SequenceRowItem {
   });
 }
 
-class RegionalDexSequenceTab extends StatelessWidget {
+class RegionalDexSequenceTab extends StatefulWidget {
   final List<int> sequenceIds;
   final Map<int, CatalogPokemonEntry> entryMap;
   final SequenceSortMode sortMode;
@@ -143,20 +143,73 @@ class RegionalDexSequenceTab extends StatelessWidget {
     required this.onGoToCatalog,
   });
 
+  @override
+  State<RegionalDexSequenceTab> createState() => _RegionalDexSequenceTabState();
+}
+
+class _RegionalDexSequenceTabState extends State<RegionalDexSequenceTab> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _searchQuery = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  List<int> get sequenceIds => widget.sequenceIds;
+  Map<int, CatalogPokemonEntry> get entryMap => widget.entryMap;
+  SequenceSortMode get sortMode => widget.sortMode;
+  SequenceQuickFilter get quickFilter => widget.quickFilter;
+  String? get selectedType => widget.selectedType;
+  BstTier? get selectedBstTier => widget.selectedBstTier;
+  int? get insertAfterSlotIndex => widget.insertAfterSlotIndex;
+  int? get highlightedPokemonId => widget.highlightedPokemonId;
+  ScrollController get scrollController => widget.scrollController;
+  ValueChanged<SequenceSortMode> get onSortModeChanged => widget.onSortModeChanged;
+  ValueChanged<SequenceQuickFilter> get onQuickFilterChanged => widget.onQuickFilterChanged;
+  ValueChanged<String?> get onTypeFilterChanged => widget.onTypeFilterChanged;
+  VoidCallback get onResetView => widget.onResetView;
+  void Function(int oldIndex, int newIndex) get onReorder => widget.onReorder;
+  void Function(int zeroIndex, int delta) get onMoveStep => widget.onMoveStep;
+  void Function(int zeroIndex, int oneBasedTarget) get onJumpSlot => widget.onJumpSlot;
+  ValueChanged<int> get onToggleCursor => widget.onToggleCursor;
+  ValueChanged<int> get onRemoveAt => widget.onRemoveAt;
+  ValueChanged<int> get onOpenDetail => widget.onOpenDetail;
+  ValueChanged<CatalogPokemonEntry> get onEditTags => widget.onEditTags;
+  VoidCallback get onGoToCatalog => widget.onGoToCatalog;
+
   bool get _hasActiveFilter =>
       quickFilter != SequenceQuickFilter.all ||
       selectedType != null ||
-      selectedBstTier != null;
+      selectedBstTier != null ||
+      _searchQuery.isNotEmpty;
 
   bool get _canReorder =>
       sortMode == SequenceSortMode.sequenceOrder && !_hasActiveFilter;
 
   List<SequenceRowItem> _buildFilteredRows() {
     final rows = <SequenceRowItem>[];
+    final q = _searchQuery.replaceAll('#', '');
     for (int i = 0; i < sequenceIds.length; i++) {
       final id = sequenceIds[i];
       final entry = entryMap[id];
       if (entry == null) continue;
+
+      if (q.isNotEmpty) {
+        final regStr = (i + 1).toString();
+        final regPadded = regStr.padLeft(3, '0');
+        final natStr = entry.natId?.toString() ?? '';
+        final natPadded = natStr.isNotEmpty ? natStr.padLeft(4, '0') : '';
+        final matchesName = entry.name.toLowerCase().contains(_searchQuery) ||
+            entry.rawName.toLowerCase().contains(_searchQuery);
+        final matchesId = regStr == q ||
+            regPadded.contains(q) ||
+            (natStr.isNotEmpty && (natStr == q || natPadded.contains(q)));
+        if (!matchesName && !matchesId) {
+          continue;
+        }
+      }
 
       if (quickFilter == SequenceQuickFilter.fakemon && !entry.isCustom) {
         continue;
@@ -314,6 +367,62 @@ class RegionalDexSequenceTab extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Search field
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: TextField(
+                  controller: _searchCtrl,
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                  onChanged: (v) =>
+                      setState(() => _searchQuery = v.trim().toLowerCase()),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: 'Search name, #Reg, or #Nat...',
+                    hintStyle: TextStyle(color: Colors.grey[500], fontSize: 12),
+                    prefixIcon: const Icon(
+                      Icons.search_rounded,
+                      color: Colors.grey,
+                      size: 18,
+                    ),
+                    suffixIcon: _searchQuery.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(
+                              Icons.close_rounded,
+                              color: Colors.grey,
+                              size: 16,
+                            ),
+                            padding: EdgeInsets.zero,
+                            onPressed: () {
+                              _searchCtrl.clear();
+                              setState(() => _searchQuery = '');
+                            },
+                          )
+                        : null,
+                    filled: true,
+                    fillColor: AppColors.background,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: BorderSide(
+                        color: Colors.white.withValues(alpha: 0.12),
+                      ),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: BorderSide(
+                        color: Colors.white.withValues(alpha: 0.12),
+                      ),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: const BorderSide(color: AppColors.accent),
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                  ),
+                ),
+              ),
               // View mode + Type dropdown row
               Row(
                 children: [

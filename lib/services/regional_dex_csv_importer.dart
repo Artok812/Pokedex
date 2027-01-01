@@ -1,4 +1,5 @@
 import '../models/pokemon.dart';
+import 'poke_api_service.dart';
 
 class CsvImportError {
   final int rowNumber;
@@ -70,11 +71,20 @@ class RegionalDexCsvImporter {
       content = content.substring(1);
     }
 
-    // Build lookup of official base Pokémon by National Dex ID.
+    // Build lookup maps supporting both base National Dex IDs (1..1025) and
+    // variety IDs (10001+, including official Mega Evolutions & regional forms).
     final officialById = <int, PokemonListItem>{};
+    final officialBySpeciesId = <int, List<PokemonListItem>>{};
     for (final p in officialPokemonList) {
-      if (p.id > 0 && p.id <= 1025) {
-        officialById[p.id] = p;
+      if (p.id <= 0) continue;
+      officialById[p.id] = p;
+      final speciesId = PokeApiService.getSpeciesIdForVariety(p.id);
+      if (speciesId > 0) {
+        officialBySpeciesId.putIfAbsent(speciesId, () => []).add(p);
+      }
+      officialBySpeciesId.putIfAbsent(p.id, () => []);
+      if (!officialBySpeciesId[p.id]!.any((e) => e.id == p.id)) {
+        officialBySpeciesId[p.id]!.add(p);
       }
     }
 
@@ -131,8 +141,22 @@ class RegionalDexCsvImporter {
         continue;
       }
 
-      final official = officialById[parsedId];
-      if (official == null) {
+      final candidates = <PokemonListItem>[];
+      final seenCandidateIds = <int>{};
+      final direct = officialById[parsedId];
+      if (direct != null && seenCandidateIds.add(direct.id)) {
+        candidates.add(direct);
+      }
+      final bySpecies = officialBySpeciesId[parsedId];
+      if (bySpecies != null) {
+        for (final v in bySpecies) {
+          if (seenCandidateIds.add(v.id)) {
+            candidates.add(v);
+          }
+        }
+      }
+
+      if (candidates.isEmpty) {
         errors.add(
           CsvImportError(
             rowNumber: rowNumber,
@@ -144,32 +168,46 @@ class RegionalDexCsvImporter {
       }
 
       final inputNorm = _normalizeName(nameText);
-      final rawNorm = _normalizeName(official.name);
-      final formattedNorm = _normalizeName(formatPokemonName(official.name));
+      PokemonListItem? matched;
+      if (inputNorm.isNotEmpty) {
+        for (final candidate in candidates) {
+          final rawNorm = _normalizeName(candidate.name);
+          final formattedNorm = _normalizeName(formatPokemonName(candidate.name));
+          if (inputNorm == rawNorm || inputNorm == formattedNorm) {
+            matched = candidate;
+            break;
+          }
+        }
+      }
 
-      if (inputNorm.isEmpty ||
-          (inputNorm != rawNorm && inputNorm != formattedNorm)) {
+      if (matched == null) {
+        final expectedLabel = direct != null
+            ? formatPokemonName(direct.name)
+            : formatPokemonName(candidates.first.name);
         errors.add(
           CsvImportError(
             rowNumber: rowNumber,
-            message:
-                'ID $parsedId is "${formatPokemonName(official.name)}", not "$nameText".',
+            message: candidates.length > 1
+                ? 'ID $parsedId has no form named "$nameText" (e.g. "$expectedLabel").'
+                : 'ID $parsedId is "$expectedLabel", not "$nameText".',
           ),
         );
         continue;
       }
 
+      final matchedId = matched.id;
+
       // Duplicates within the CSV or entries already in the dex are ignored.
-      if (!seenInCsv.add(parsedId)) {
+      if (!seenInCsv.add(matchedId)) {
         skippedDuplicates++;
         continue;
       }
-      if (existingDexIds.contains(parsedId)) {
+      if (existingDexIds.contains(matchedId)) {
         skippedAlreadyInDex++;
         continue;
       }
 
-      idsToInsert.add(parsedId);
+      idsToInsert.add(matchedId);
     }
 
     if (errors.isNotEmpty) {

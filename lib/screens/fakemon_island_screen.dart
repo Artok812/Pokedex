@@ -28,6 +28,8 @@ class FakemonIslandScreen extends StatefulWidget {
 
 class _FakemonIslandScreenState extends State<FakemonIslandScreen> with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _searchQuery = '';
   List<Pokemon> _fakemonList = [];
   List<Map<String, dynamic>> _customMovesList = [];
   List<Map<String, dynamic>> _customAbilitiesList = [];
@@ -66,6 +68,7 @@ class _FakemonIslandScreenState extends State<FakemonIslandScreen> with SingleTi
 
   @override
   void dispose() {
+    _searchCtrl.dispose();
     _tabController.dispose();
     super.dispose();
   }
@@ -452,13 +455,73 @@ class _FakemonIslandScreenState extends State<FakemonIslandScreen> with SingleTi
         ),
       ),
       floatingActionButton: _buildFAB(),
-      body: TabBarView(
-        controller: _tabController,
+      body: Column(
         children: [
-          _buildPokemonTab(),
-          _buildMovesTab(),
-          _buildAbilitiesTab(),
-          _buildFakeShiniesTab(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+            child: TextField(
+              controller: _searchCtrl,
+              style: const TextStyle(color: Colors.white, fontSize: 14),
+              onChanged: (v) => setState(() => _searchQuery = v.trim().toLowerCase()),
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: switch (_tabController.index) {
+                  0 => 'Search custom Pokémon or type...',
+                  1 => 'Search custom moves or type...',
+                  2 => 'Search custom abilities...',
+                  _ => 'Search fake shinies or #ID...',
+                },
+                hintStyle: TextStyle(color: Colors.grey[500], fontSize: 13),
+                prefixIcon: const Icon(
+                  Icons.search_rounded,
+                  color: Colors.grey,
+                  size: 20,
+                ),
+                suffixIcon: _searchQuery.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(
+                          Icons.close_rounded,
+                          color: Colors.grey,
+                          size: 18,
+                        ),
+                        onPressed: () {
+                          _searchCtrl.clear();
+                          setState(() => _searchQuery = '');
+                        },
+                      )
+                    : null,
+                filled: true,
+                fillColor: AppColors.surface,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: Colors.grey[850]!),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: Colors.grey[850]!),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: AppColors.primary),
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: TabBarView(
+              controller: _tabController,
+              children: [
+                _buildPokemonTab(),
+                _buildMovesTab(),
+                _buildAbilitiesTab(),
+                _buildFakeShiniesTab(),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -646,11 +709,30 @@ class _FakemonIslandScreenState extends State<FakemonIslandScreen> with SingleTi
       );
     }
 
+    final filteredShinies = _searchQuery.isEmpty
+        ? _fakeShiniesList
+        : _fakeShiniesList.where((entry) {
+            final name = formatPokemonName(entry.pokemonName).toLowerCase();
+            final raw = entry.pokemonName.toLowerCase();
+            return name.contains(_searchQuery) ||
+                raw.contains(_searchQuery) ||
+                entry.pokemonId.toString().contains(_searchQuery);
+          }).toList();
+
+    if (filteredShinies.isEmpty) {
+      return Center(
+        child: Text(
+          'No fake shinies match "$_searchQuery".',
+          style: TextStyle(color: Colors.grey[400], fontSize: 14),
+        ),
+      );
+    }
+
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
-      itemCount: _fakeShiniesList.length,
+      itemCount: filteredShinies.length,
       itemBuilder: (context, index) {
-        final entry = _fakeShiniesList[index];
+        final entry = filteredShinies[index];
         final officialArtUrl =
             'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${entry.pokemonId}.png';
         final displayName = formatPokemonName(entry.pokemonName);
@@ -742,11 +824,28 @@ class _FakemonIslandScreenState extends State<FakemonIslandScreen> with SingleTi
         'Create Custom Move',
       );
     }
+    final filteredMoves = _searchQuery.isEmpty
+        ? _customMovesList
+        : _customMovesList.where((m) {
+            final name = (m['name'] as String? ?? '').toLowerCase();
+            final type = (m['type'] as String? ?? '').toLowerCase();
+            return name.contains(_searchQuery) || type.contains(_searchQuery);
+          }).toList();
+
+    if (filteredMoves.isEmpty) {
+      return Center(
+        child: Text(
+          'No moves match "$_searchQuery".',
+          style: TextStyle(color: Colors.grey[400], fontSize: 14),
+        ),
+      );
+    }
+
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 80),
-      itemCount: _customMovesList.length,
+      itemCount: filteredMoves.length,
       itemBuilder: (context, index) {
-        final m = _customMovesList[index];
+        final m = filteredMoves[index];
         final type = m['type'] as String? ?? 'normal';
         final typeColor = TypeColors.getColor(type);
 
@@ -840,11 +939,28 @@ class _FakemonIslandScreenState extends State<FakemonIslandScreen> with SingleTi
         'Create Custom Ability',
       );
     }
+    final filteredAbilities = _searchQuery.isEmpty
+        ? _customAbilitiesList
+        : _customAbilitiesList.where((a) {
+            final name = (a['name'] as String? ?? '').toLowerCase();
+            final desc = (a['flavor_text'] as String? ?? '').toLowerCase();
+            return name.contains(_searchQuery) || desc.contains(_searchQuery);
+          }).toList();
+
+    if (filteredAbilities.isEmpty) {
+      return Center(
+        child: Text(
+          'No abilities match "$_searchQuery".',
+          style: TextStyle(color: Colors.grey[400], fontSize: 14),
+        ),
+      );
+    }
+
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 80),
-      itemCount: _customAbilitiesList.length,
+      itemCount: filteredAbilities.length,
       itemBuilder: (context, index) {
-        final a = _customAbilitiesList[index];
+        final a = filteredAbilities[index];
 
         return Container(
           margin: const EdgeInsets.only(bottom: 12),
@@ -948,14 +1064,39 @@ class _FakemonIslandScreenState extends State<FakemonIslandScreen> with SingleTi
       );
     }
 
+    final filteredFakemon = _searchQuery.isEmpty
+        ? _fakemonList
+        : _fakemonList.where((p) {
+            final name = p.displayName.toLowerCase();
+            final raw = p.name.toLowerCase();
+            final matchesType =
+                p.types.any((t) => t.toLowerCase().contains(_searchQuery));
+            return name.contains(_searchQuery) ||
+                raw.contains(_searchQuery) ||
+                matchesType;
+          }).toList();
+
+    if (filteredFakemon.isEmpty) {
+      return Center(
+        child: Text(
+          'No custom Pokémon match "$_searchQuery".',
+          style: TextStyle(color: Colors.grey[400], fontSize: 14),
+        ),
+      );
+    }
+
+    final canReorder = _searchQuery.isEmpty;
+
     return Theme(
       data: Theme.of(context).copyWith(
         canvasColor: const Color(0xFF131322),
       ),
       child: ReorderableListView.builder(
+        buildDefaultDragHandles: canReorder,
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 80),
-        itemCount: _fakemonList.length,
+        itemCount: filteredFakemon.length,
         onReorderItem: (oldIndex, newIndex) {
+          if (!canReorder) return;
           setState(() {
             final item = _fakemonList.removeAt(oldIndex);
             _fakemonList.insert(newIndex, item);
@@ -965,7 +1106,7 @@ class _FakemonIslandScreenState extends State<FakemonIslandScreen> with SingleTi
           );
         },
         itemBuilder: (context, index) {
-          final p = _fakemonList[index];
+          final p = filteredFakemon[index];
           final typeColor = TypeColors.getColor(p.primaryType);
 
           return Container(
