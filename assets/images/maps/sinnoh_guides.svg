@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="1500" viewBox="0 0 2000 1500">
+  <g id="routes">
+    <path id="route_201" data-name="Route 201" data-type="land" d="M 650 1355 L 555 1355 L 455 1355" />
+    <path id="route_202" data-name="Route 202" data-type="land" d="M 650 1355 L 560 1295 L 455 1235" />
+    <path id="route_203" data-name="Route 203" data-type="land" d="M 505 1130 L 620 1130 L 725 1130" />
+    <path id="route_204" data-name="Route 204" data-type="land" d="M 455 1030 L 455 910 L 440 805" />
+    <path id="route_205" data-name="Route 205" data-type="land" d="M 480 765 L 590 735 L 705 680" />
+    <path id="route_206" data-name="Cycling Road (Route 206)" data-type="bridge" d="M 760 720 L 760 890 L 760 1050" />
+    <path id="route_207" data-name="Route 207" data-type="land" d="M 760 1050 L 840 1045 L 920 1015" />
+    <path id="route_208" data-name="Route 208" data-type="land" d="M 920 1015 L 1015 995 L 1080 995" />
+    <path id="route_209" data-name="Route 209" data-type="land" d="M 1190 995 L 1265 995 L 1280 910" />
+    <path id="route_210" data-name="Route 210" data-type="land" d="M 1280 815 L 1280 705 L 1210 660 L 1095 660" />
+    <path id="route_211" data-name="Route 211" data-type="land" d="M 835 665 L 960 665 L 1095 660" />
+    <path id="route_212" data-name="Route 212" data-type="land" d="M 1135 1075 L 1135 1215 L 1215 1245 L 1295 1245" />
+    <path id="route_213" data-name="Route 213" data-type="land" d="M 1405 1215 L 1545 1205 L 1650 1165" />
+    <path id="route_214" data-name="Route 214" data-type="land" d="M 1575 885 L 1605 1005 L 1650 1110" />
+    <path id="route_215" data-name="Route 215" data-type="land" d="M 1315 785 L 1435 785 L 1525 785" />
+    <path id="route_216" data-name="Route 216" data-type="land" d="M 870 540 L 820 475 L 775 415" />
+    <path id="route_217" data-name="Route 217" data-type="land" d="M 775 415 L 755 320 L 790 225" />
+    <path id="route_218" data-name="Route 218" data-type="bridge" d="M 380 1130 L 320 1130 L 255 1130" />
+    <path id="route_219" data-name="Route 219" data-type="sea" d="M 650 1355 L 650 1445" />
+    <path id="route_222" data-name="Route 222" data-type="land" d="M 1650 1165 L 1720 1140" />
+    <path id="route_223" data-name="Route 223" data-type="sea" d="M 1785 1030 L 1785 880 L 1795 755" />
+    <path id="route_225" data-name="Route 225" data-type="land" d="M 1375 495 L 1455 430 L 1520 350" />
+    <path id="route_226" data-name="Route 226" data-type="sea" d="M 1410 535 L 1525 535 L 1585 520" />
+    <path id="route_228" data-name="Route 228" data-type="land" d="M 1605 460 L 1595 360 L 1520 350" />
+    <path id="route_230" data-name="Route 230" data-type="sea" d="M 1390 545 L 1530 570 L 1665 565" />
+  </g>
+  <g id="pins">
+    <circle id="twinleaf_town" data-name="Twinleaf Town" data-type="town" cx="655" cy="1420" r="10" />
+    <circle id="sandgem_town" data-name="Sandgem Town" data-type="town" cx="650" cy="1355" r="10" />
+    <circle id="jubilife_city" data-name="Jubilife City" data-type="city" cx="455" cy="1130" r="12" />
+    <circle id="canalave_city" data-name="Canalave City" data-type="city" cx="230" cy="1120" r="12" />
+    <circle id="floaroma_town" data-name="Floaroma Town" data-type="town" cx="435" cy="775" r="10" />
+    <circle id="eterna_city" data-name="Eterna City" data-type="city" cx="760" cy="655" r="12" />
+    <circle id="oreburgh_city" data-name="Oreburgh City" data-type="city" cx="760" cy="1135" r="12" />
+    <circle id="hearthome_city" data-name="Hearthome City" data-type="city" cx="1135" cy="995" r="12" />
+    <circle id="solaceon_town" data-name="Solaceon Town" data-type="town" cx="1280" cy="865" r="10" />
+    <circle id="veilstone_city" data-name="Veilstone City" data-type="city" cx="1565" cy="810" r="12" />
+    <circle id="pastoria_city" data-name="Pastoria City" data-type="city" cx="1340" cy="1245" r="12" />
+    <circle id="celestic_town" data-name="Celestic Town" data-type="town" cx="1095" cy="660" r="10" />
+    <circle id="sunyshore_city" data-name="Sunyshore City" data-type="city" cx="1775" cy="1140" r="12" />
+    <circle id="snowpoint_city" data-name="Snowpoint City" data-type="city" cx="850" cy="195" r="12" />
+    <circle id="pokemon_league" data-name="Pokémon League" data-type="league" cx="1820" cy="640" r="12" />
+    <circle id="fight_area" data-name="Fight Area" data-type="town" cx="1365" cy="545" r="10" />
+    <circle id="survival_area" data-name="Survival Area" data-type="town" cx="1540" cy="340" r="10" />
+    <circle id="resort_area" data-name="Resort Area" data-type="town" cx="1635" cy="595" r="10" />
+    <circle id="lake_verity" data-name="Lake Verity" data-type="lake" cx="215" cy="1275" r="10" />
+    <circle id="lake_valor" data-name="Lake Valor" data-type="lake" cx="1590" cy="1075" r="10" />
+    <circle id="lake_acuity" data-name="Lake Acuity" data-type="lake" cx="735" cy="160" r="10" />
+    <circle id="mt_coronet" data-name="Mt. Coronet" data-type="landmark" cx="950" cy="830" r="12" />
+    <circle id="stark_mountain" data-name="Stark Mountain" data-type="landmark" cx="1415" cy="240" r="12" />
+    <circle id="snowpoint_temple" data-name="Snowpoint Temple" data-type="landmark" cx="955" cy="400" r="10" />
+    <circle id="valley_windworks" data-name="Valley Windworks" data-type="landmark" cx="550" cy="840" r="10" />
+    <circle id="fuego_ironworks" data-name="Fuego Ironworks" data-type="landmark" cx="440" cy="915" r="10" />
+    <circle id="eterna_forest" data-name="Eterna Forest" data-type="landmark" cx="535" cy="670" r="10" />
+    <circle id="great_marsh" data-name="Great Marsh" data-type="landmark" cx="1115" cy="1235" r="10" />
+    <circle id="iron_island" data-name="Iron Island" data-type="island" cx="355" cy="605" r="10" />
+    <circle id="fullmoon_island" data-name="Fullmoon Island" data-type="island" cx="355" cy="245" r="10" />
+    <circle id="newmoon_island" data-name="Newmoon Island" data-type="island" cx="465" cy="270" r="10" />
+  </g>
+</svg>

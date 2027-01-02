@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Infer — Region Map SVG Annotator</title>
+  <style>
+    :root {
+      --bg: #0e1017;
+      --surface: #171b26;
+      --surface2: #1f2533;
+      --border: #2c3448;
+      --text: #eef1f7;
+      --muted: #8b95ad;
+      --accent: #38bdf8;
+      --route: #f59e0b;
+      --danger: #f87171;
+      --ok: #34d399;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      user-select: none;
+    }
+    header {
+      height: 54px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    header .left, header .right { display: flex; align-items: center; gap: 8px; }
+    h1 { font-size: 14px; font-weight: 700; letter-spacing: 0.2px; margin-right: 6px; }
+    button, select, input[type="text"] {
+      background: var(--surface2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-family: inherit;
+    }
+    button { cursor: pointer; font-weight: 600; transition: 0.12s; }
+    button:hover { border-color: var(--accent); }
+    button.primary { background: var(--ok); color: #062118; border-color: transparent; }
+    button.primary:hover { filter: brightness(1.08); }
+    button.active { background: var(--accent); color: #051b26; border-color: transparent; }
+    button.danger { color: var(--danger); }
+    .main { flex: 1; display: flex; min-height: 0; }
+    aside {
+      width: 300px;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      flex-shrink: 0;
+    }
+    .tabs { display: flex; border-bottom: 1px solid var(--border); }
+    .tabs button {
+      flex: 1; border: none; border-radius: 0; background: transparent; padding: 10px;
+      color: var(--muted); border-bottom: 2px solid transparent;
+    }
+    .tabs button.active { color: var(--accent); border-bottom-color: var(--accent); background: transparent; }
+    .tabs button.active-route { color: var(--route); border-bottom-color: var(--route); background: transparent; }
+    .add-row {
+      display: flex; gap: 6px; padding: 8px; border-bottom: 1px solid var(--border);
+      background: rgba(0,0,0,0.18);
+    }
+    .add-row input { flex: 1; min-width: 0; }
+    .list { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+    .item {
+      padding: 7px 9px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      cursor: pointer;
+    }
+    .item.selected { border-color: var(--accent); background: rgba(56,189,248,0.12); }
+    .item.selected-route { border-color: var(--route); background: rgba(245,158,11,0.12); }
+    .item .meta { min-width: 0; flex: 1; }
+    .item .name { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .item .sub { font-size: 10px; color: var(--muted); font-family: monospace; }
+    .item .del { padding: 2px 6px; font-size: 11px; color: var(--danger); background: transparent; border: none; }
+    .stage-wrap {
+      flex: 1; position: relative; overflow: hidden; background: #090b10;
+      display: flex; flex-direction: column;
+    }
+    .toolbar {
+      height: 40px; padding: 0 12px; display: flex; align-items: center; justify-content: space-between;
+      background: rgba(23,27,38,0.92); border-bottom: 1px solid var(--border); font-size: 11px; color: var(--muted);
+    }
+    .viewport {
+      flex: 1; position: relative; overflow: hidden; cursor: crosshair;
+      background-image: radial-gradient(rgba(255,255,255,0.06) 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+    .stage {
+      position: absolute; top: 0; left: 0; transform-origin: 0 0;
+    }
+    .stage img { display: block; pointer-events: none; }
+    .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .drop-hint {
+      position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 10px; color: var(--muted); font-size: 14px; text-align: center; pointer-events: none;
+    }
+    .drop-hint strong { color: var(--text); font-size: 16px; }
+    .badge {
+      padding: 2px 7px; border-radius: 99px; font-size: 10px; font-weight: 700;
+      background: rgba(52,211,153,0.16); color: var(--ok);
+    }
+    input[type="file"] { display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="left">
+      <h1>Infer Map Annotator</h1>
+      <button id="btn-load-img">Load Map Image</button>
+      <input id="file-img" type="file" accept="image/*" />
+      <button id="btn-load-svg">Import SVG Guides</button>
+      <input id="file-svg" type="file" accept=".svg,image/svg+xml" />
+      <input id="region-id" type="text" value="kanto" style="width:92px" title="Region filename id" />
+    </div>
+    <div class="right">
+      <button id="btn-fit">Fit</button>
+      <button id="btn-undo-pt" title="Undo last point on selected route">Undo Pt</button>
+      <button id="btn-export-svg" class="primary">Export _guides.svg</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <aside>
+      <div class="tabs">
+        <button id="tab-pins" class="active">Pins</button>
+        <button id="tab-routes">Routes</button>
+      </div>
+      <div class="add-row">
+        <input id="new-name" type="text" placeholder="Add pin or route name..." />
+        <select id="new-type">
+          <option value="city">city</option>
+          <option value="town">town</option>
+          <option value="landmark">landmark</option>
+          <option value="island">island</option>
+          <option value="lake">lake</option>
+          <option value="league">league</option>
+          <option value="land">land</option>
+          <option value="sea">sea</option>
+          <option value="bridge">bridge</option>
+        </select>
+        <button id="btn-add">+</button>
+      </div>
+      <div id="list" class="list"></div>
+    </aside>
+
+    <div class="stage-wrap">
+      <div class="toolbar">
+        <span id="status">Drop a map image anywhere (or click Load Map Image). Wheel to zoom • Right-drag / Alt-drag to pan.</span>
+        <span id="dims" class="badge">2000 × 1500</span>
+      </div>
+      <div id="viewport" class="viewport">
+        <div id="stage" class="stage" style="display:none">
+          <img id="map-img" alt="map" />
+          <svg id="overlay"></svg>
+        </div>
+        <div id="drop-hint" class="drop-hint">
+          <strong>Drop &lt;region&gt;.jpg / .webp here</strong>
+          <span>Then click Import SVG Guides to edit existing pins &amp; routes, or click to place new ones.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      width: 2000,
+      height: 1500,
+      mode: 'pins', // 'pins' | 'routes'
+      pins: [],     // { id, name, type, x, y }
+      routes: [],   // { id, name, type, points: [{x,y}] }
+      selectedId: null,
+      scale: 0.45,
+      tx: 20,
+      ty: 20,
+      panning: false,
+      draggingPinId: null,
+      draggingPt: null, // { routeId, index }
+      lastX: 0,
+      lastY: 0,
+    };
+
+    const viewport = document.getElementById('viewport');
+    const stage = document.getElementById('stage');
+    const mapImg = document.getElementById('map-img');
+    const overlay = document.getElementById('overlay');
+    const dropHint = document.getElementById('drop-hint');
+    const listEl = document.getElementById('list');
+    const statusEl = document.getElementById('status');
+    const dimsEl = document.getElementById('dims');
+    const regionIdEl = document.getElementById('region-id');
+    const tabPins = document.getElementById('tab-pins');
+    const tabRoutes = document.getElementById('tab-routes');
+
+    const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+
+    function applyTransform() {
+      stage.style.transform = `translate(${state.tx}px, ${state.ty}px) scale(${state.scale})`;
+    }
+
+    function fit() {
+      const vw = viewport.clientWidth;
+      const vh = viewport.clientHeight;
+      if (!vw || !vh) return;
+      state.scale = Math.min((vw - 32) / state.width, (vh - 32) / state.height);
+      state.tx = (vw - state.width * state.scale) / 2;
+      state.ty = (vh - state.height * state.scale) / 2;
+      applyTransform();
+    }
+
+    function toMapCoords(clientX, clientY) {
+      const r = viewport.getBoundingClientRect();
+      return {
+        x: Math.round((clientX - r.left - state.tx) / state.scale),
+        y: Math.round((clientY - r.top - state.ty) / state.scale),
+      };
+    }
+
+    function loadImageFile(file) {
+      const url = URL.createObjectURL(file);
+      mapImg.onload = () => {
+        state.width = mapImg.naturalWidth;
+        state.height = mapImg.naturalHeight;
+        stage.style.width = `${state.width}px`;
+        stage.style.height = `${state.height}px`;
+        overlay.setAttribute('viewBox', `0 0 ${state.width} ${state.height}`);
+        stage.style.display = 'block';
+        dropHint.style.display = 'none';
+        dimsEl.textContent = `${state.width} × ${state.height}`;
+        const base = file.name.replace(/\.[^.]+$/, '');
+        if (base) regionIdEl.value = slug(base);
+        fit();
+        renderOverlay();
+      };
+      mapImg.src = url;
+    }
+
+    function parseSvg(text) {
+      const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
+      const svg = doc.querySelector('svg');
+      if (svg) {
+        const vb = svg.getAttribute('viewBox');
+        if (vb) {
+          const parts = vb.trim().split(/\s+/).map(Number);
+          if (parts.length === 4 && parts[2] > 0 && parts[3] > 0) {
+            state.width = parts[2];
+            state.height = parts[3];
+            dimsEl.textContent = `${state.width} × ${state.height}`;
+            overlay.setAttribute('viewBox', `0 0 ${state.width} ${state.height}`);
+          }
+        }
+      }
+      state.pins = [...doc.querySelectorAll('circle')].map(c => ({
+        id: c.getAttribute('id') || slug(c.getAttribute('data-name') || 'pin'),
+        name: c.getAttribute('data-name') || c.getAttribute('id') || 'Pin',
+        type: c.getAttribute('data-type') || 'landmark',
+        x: Math.round(Number(c.getAttribute('cx') || 0)),
+        y: Math.round(Number(c.getAttribute('cy') || 0)),
+      }));
+      state.routes = [...doc.querySelectorAll('path')].map(p => {
+        const d = p.getAttribute('d') || '';
+        const nums = d.match(/-?\d+(?:\.\d+)?/g)?.map(Number) || [];
+        const pts = [];
+        for (let i = 0; i + 1 < nums.length; i += 2) pts.push({ x: Math.round(nums[i]), y: Math.round(nums[i + 1]) });
+        return {
+          id: p.getAttribute('id') || slug(p.getAttribute('data-name') || 'route'),
+          name: p.getAttribute('data-name') || p.getAttribute('id') || 'Route',
+          type: p.getAttribute('data-type') || 'land',
+          points: pts,
+        };
+      });
+      state.selectedId = null;
+      renderList();
+      renderOverlay();
+      statusEl.textContent = `Imported ${state.pins.length} pins and ${state.routes.length} routes.`;
+    }
+
+    function renderList() {
+      tabPins.className = state.mode === 'pins' ? 'active' : '';
+      tabRoutes.className = state.mode === 'routes' ? 'active-route' : '';
+      const arr = state.mode === 'pins' ? state.pins : state.routes;
+      listEl.innerHTML = arr.map(it => {
+        const sel = it.id === state.selectedId;
+        const cls = sel ? (state.mode === 'pins' ? 'item selected' : 'item selected-route') : 'item';
+        const sub = state.mode === 'pins'
+          ? `${it.type} • ${it.x}, ${it.y}`
+          : `${it.type} • ${it.points.length} pts`;
+        return `<div class="${cls}" data-id="${it.id}">
+          <div class="meta">
+            <div class="name">${it.name}</div>
+            <div class="sub">${sub}</div>
+          </div>
+          <button class="del" data-del="${it.id}" title="Delete">✕</button>
+        </div>`;
+      }).join('');
+      listEl.querySelectorAll('.item').forEach(el => {
+        el.onclick = (e) => {
+          if (e.target.dataset.del) return;
+          state.selectedId = el.dataset.id;
+          renderList();
+          renderOverlay();
+        };
+      });
+      listEl.querySelectorAll('[data-del]').forEach(btn => {
+        btn.onclick = () => {
+          const id = btn.dataset.del;
+          if (state.mode === 'pins') state.pins = state.pins.filter(p => p.id !== id);
+          else state.routes = state.routes.filter(r => r.id !== id);
+          if (state.selectedId === id) state.selectedId = null;
+          renderList();
+          renderOverlay();
+        };
+      });
+    }
+
+    function renderOverlay() {
+      const routeHtml = state.routes.map(r => {
+        if (!r.points.length) return '';
+        const sel = state.mode === 'routes' && r.id === state.selectedId;
+        const d = r.points.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x} ${pt.y}`).join(' ');
+        const color = r.type === 'sea' ? '#38bdf8' : r.type === 'bridge' ? '#a78bfa' : '#f59e0b';
+        const dots = sel ? r.points.map((pt, i) =>
+          `<circle cx="${pt.x}" cy="${pt.y}" r="11" fill="#fff" stroke="${color}" stroke-width="4" data-route-pt="${r.id}:${i}" style="cursor:move" />`
+        ).join('') : '';
+        return `<path d="${d}" fill="none" stroke="${color}" stroke-width="${sel ? 10 : 6}" stroke-linecap="round" stroke-linejoin="round" opacity="${sel ? 0.95 : 0.65}" ${r.type === 'sea' ? 'stroke-dasharray="16 12"' : ''} />${dots}`;
+      }).join('');
+
+      const pinHtml = state.pins.map(p => {
+        const sel = state.mode === 'pins' && p.id === state.selectedId;
+        const fill = p.type === 'city' ? '#38bdf8' : p.type === 'town' ? '#34d399' : p.type === 'island' ? '#a78bfa' : p.type === 'lake' ? '#60a5fa' : '#f59e0b';
+        return `<g>
+          <circle cx="${p.x}" cy="${p.y}" r="${sel ? 18 : 12}" fill="${fill}" stroke="#fff" stroke-width="${sel ? 5 : 3}" data-pin="${p.id}" style="cursor:move" />
+          <text x="${p.x}" y="${p.y - 20}" text-anchor="middle" font-size="22" font-weight="700" fill="#fff" stroke="#0b0d14" stroke-width="6" paint-order="stroke" pointer-events="none">${p.name}</text>
+        </g>`;
+      }).join('');
+
+      overlay.innerHTML = routeHtml + pinHtml;
+    }
+
+    // Mouse / Pan / Zoom / Drag
+    viewport.addEventListener('contextmenu', e => e.preventDefault());
+    viewport.addEventListener('wheel', e => {
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+      const r = viewport.getBoundingClientRect();
+      const mx = e.clientX - r.left;
+      const my = e.clientY - r.top;
+      const sx = (mx - state.tx) / state.scale;
+      const sy = (my - state.ty) / state.scale;
+      state.scale = Math.max(0.15, Math.min(6, state.scale * factor));
+      state.tx = mx - sx * state.scale;
+      state.ty = my - sy * state.scale;
+      applyTransform();
+    }, { passive: false });
+
+    viewport.addEventListener('mousedown', e => {
+      if (e.button === 2 || e.button === 1 || e.altKey) {
+        state.panning = true;
+        state.lastX = e.clientX;
+        state.lastY = e.clientY;
+        return;
+      }
+      const pinId = e.target.getAttribute('data-pin');
+      if (pinId) {
+        state.mode = 'pins';
+        state.selectedId = pinId;
+        state.draggingPinId = pinId;
+        renderList();
+        renderOverlay();
+        return;
+      }
+      const routePt = e.target.getAttribute('data-route-pt');
+      if (routePt) {
+        const [routeId, idx] = routePt.split(':');
+        state.draggingPt = { routeId, index: Number(idx) };
+        return;
+      }
+      if (!state.selectedId || stage.style.display === 'none') return;
+      const pt = toMapCoords(e.clientX, e.clientY);
+      if (state.mode === 'pins') {
+        const p = state.pins.find(x => x.id === state.selectedId);
+        if (p) { p.x = pt.x; p.y = pt.y; renderList(); renderOverlay(); }
+      } else {
+        const r = state.routes.find(x => x.id === state.selectedId);
+        if (r) { r.points.push(pt); renderList(); renderOverlay(); }
+      }
+    });
+
+    window.addEventListener('mousemove', e => {
+      if (state.panning) {
+        state.tx += e.clientX - state.lastX;
+        state.ty += e.clientY - state.lastY;
+        state.lastX = e.clientX;
+        state.lastY = e.clientY;
+        applyTransform();
+        return;
+      }
+      if (state.draggingPinId) {
+        const pt = toMapCoords(e.clientX, e.clientY);
+        const p = state.pins.find(x => x.id === state.draggingPinId);
+        if (p) { p.x = pt.x; p.y = pt.y; renderList(); renderOverlay(); }
+        return;
+      }
+      if (state.draggingPt) {
+        const pt = toMapCoords(e.clientX, e.clientY);
+        const r = state.routes.find(x => x.id === state.draggingPt.routeId);
+        if (r && r.points[state.draggingPt.index]) {
+          r.points[state.draggingPt.index] = pt;
+          renderOverlay();
+        }
+      }
+    });
+
+    window.addEventListener('mouseup', () => {
+      state.panning = false;
+      state.draggingPinId = null;
+      state.draggingPt = null;
+    });
+
+    // Drag & drop image
+    viewport.addEventListener('dragover', e => e.preventDefault());
+    viewport.addEventListener('drop', e => {
+      e.preventDefault();
+      const file = e.dataTransfer.files[0];
+      if (!file) return;
+      if (file.name.endsWith('.svg')) {
+        file.text().then(parseSvg);
+      } else if (file.type.startsWith('image/')) {
+        loadImageFile(file);
+      }
+    });
+
+    // Buttons & Tabs
+    document.getElementById('btn-load-img').onclick = () => document.getElementById('file-img').click();
+    document.getElementById('file-img').onchange = e => e.target.files[0] && loadImageFile(e.target.files[0]);
+    document.getElementById('btn-load-svg').onclick = () => document.getElementById('file-svg').click();
+    document.getElementById('file-svg').onchange = e => e.target.files[0] && e.target.files[0].text().then(parseSvg);
+    document.getElementById('btn-fit').onclick = fit;
+    document.getElementById('btn-undo-pt').onclick = () => {
+      if (state.mode !== 'routes' || !state.selectedId) return;
+      const r = state.routes.find(x => x.id === state.selectedId);
+      if (r && r.points.length) { r.points.pop(); renderList(); renderOverlay(); }
+    };
+
+    tabPins.onclick = () => { state.mode = 'pins'; state.selectedId = null; renderList(); renderOverlay(); };
+    tabRoutes.onclick = () => { state.mode = 'routes'; state.selectedId = null; renderList(); renderOverlay(); };
+
+    document.getElementById('btn-add').onclick = () => {
+      const name = document.getElementById('new-name').value.trim();
+      const type = document.getElementById('new-type').value;
+      if (!name) return;
+      const id = slug(name);
+      if (state.mode === 'pins') {
+        state.pins.push({ id, name, type, x: Math.round(state.width / 2), y: Math.round(state.height / 2) });
+      } else {
+        state.routes.push({ id, name, type, points: [] });
+      }
+      state.selectedId = id;
+      document.getElementById('new-name').value = '';
+      renderList();
+      renderOverlay();
+    };
+
+    document.getElementById('btn-export-svg').onclick = () => {
+      const routesXml = state.routes.filter(r => r.points.length >= 2).map(r => {
+        const d = r.points.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x} ${pt.y}`).join(' ');
+        return `    <path id="${r.id}" data-name="${r.name}" data-type="${r.type}" d="${d}" />`;
+      }).join('\n');
+      const pinsXml = state.pins.map(p => {
+        const r = p.type === 'city' || p.type === 'island' || p.type === 'league' ? 12 : 10;
+        return `    <circle id="${p.id}" data-name="${p.name}" data-type="${p.type}" cx="${p.x}" cy="${p.y}" r="${r}" />`;
+      }).join('\n');
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${state.width}" height="${state.height}" viewBox="0 0 ${state.width} ${state.height}">\n  <g id="routes">\n${routesXml}\n  </g>\n  <g id="pins">\n${pinsXml}\n  </g>\n</svg>\n`;
+      const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${regionIdEl.value.trim() || 'region'}_guides.svg`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+      statusEl.textContent = `Exported ${a.download}`;
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="1500" viewBox="0 0 2000 1500">
+  <g id="routes">
+    <path id="route_1" data-name="Route 1" data-type="land" d="M 455 1015 L 455 920 L 455 835" />
+    <path id="route_2" data-name="Route 2" data-type="land" d="M 455 715 L 455 600 L 460 475" />
+    <path id="route_3" data-name="Route 3" data-type="land" d="M 520 405 L 660 405 L 775 375 L 820 315" />
+    <path id="route_4" data-name="Route 4" data-type="land" d="M 885 270 L 970 345 L 1110 380 L 1225 380" />
+    <path id="route_5" data-name="Route 5" data-type="land" d="M 1315 445 L 1315 545" />
+    <path id="route_6" data-name="Route 6" data-type="land" d="M 1315 745 L 1315 820" />
+    <path id="route_7" data-name="Route 7" data-type="land" d="M 1090 645 L 1190 645" />
+    <path id="route_8" data-name="Route 8" data-type="land" d="M 1435 645 L 1545 645 L 1595 660" />
+    <path id="route_9" data-name="Route 9" data-type="land" d="M 1390 385 L 1540 385 L 1615 360" />
+    <path id="route_10" data-name="Route 10" data-type="land" d="M 1640 375 L 1680 480 L 1680 570" />
+    <path id="route_11" data-name="Route 11" data-type="land" d="M 1425 895 L 1555 895 L 1665 895" />
+    <path id="route_12" data-name="Route 12" data-type="bridge" d="M 1695 755 L 1695 895 L 1695 1005" />
+    <path id="route_13" data-name="Route 13" data-type="bridge" d="M 1695 1005 L 1560 1005" />
+    <path id="route_14" data-name="Route 14" data-type="land" d="M 1560 1005 L 1465 1055 L 1365 1085" />
+    <path id="route_15" data-name="Route 15" data-type="land" d="M 1365 1085 L 1220 1125 L 1125 1135" />
+    <path id="route_16" data-name="Route 16" data-type="land" d="M 885 620 L 790 620 L 705 645" />
+    <path id="route_17" data-name="Cycling Road (Route 17)" data-type="bridge" d="M 705 645 L 705 900 L 705 1110 L 820 1165 L 930 1165" />
+    <path id="route_18" data-name="Route 18" data-type="land" d="M 930 1165 L 980 1165" />
+    <path id="route_19" data-name="Route 19" data-type="sea" d="M 1030 1245 L 1030 1350 L 950 1365 L 855 1365" />
+    <path id="route_20" data-name="Route 20" data-type="sea" d="M 745 1365 L 620 1365 L 545 1365" />
+    <path id="route_21" data-name="Route 21" data-type="sea" d="M 425 1295 L 425 1180 L 425 1110" />
+    <path id="route_22" data-name="Route 22" data-type="land" d="M 380 775 L 250 775 L 200 725" />
+    <path id="route_23" data-name="Victory Road (Route 23)" data-type="land" d="M 200 570 L 220 430 L 265 300 L 185 180" />
+    <path id="route_24" data-name="Route 24" data-type="bridge" d="M 1315 315 L 1315 215 L 1350 155" />
+    <path id="route_25" data-name="Route 25" data-type="land" d="M 1350 155 L 1465 145 L 1555 100" />
+  </g>
+  <g id="pins">
+    <circle id="pallet_town" data-name="Pallet Town" data-type="town" cx="450" cy="1075" r="10" />
+    <circle id="viridian_city" data-name="Viridian City" data-type="city" cx="455" cy="775" r="12" />
+    <circle id="pewter_city" data-name="Pewter City" data-type="city" cx="465" cy="405" r="12" />
+    <circle id="cerulean_city" data-name="Cerulean City" data-type="city" cx="1315" cy="380" r="12" />
+    <circle id="vermilion_city" data-name="Vermilion City" data-type="city" cx="1315" cy="885" r="12" />
+    <circle id="lavender_town" data-name="Lavender Town" data-type="town" cx="1680" cy="665" r="10" />
+    <circle id="celadon_city" data-name="Celadon City" data-type="city" cx="980" cy="645" r="12" />
+    <circle id="saffron_city" data-name="Saffron City" data-type="city" cx="1315" cy="645" r="12" />
+    <circle id="fuchsia_city" data-name="Fuchsia City" data-type="city" cx="1030" cy="1165" r="12" />
+    <circle id="cinnabar_island" data-name="Cinnabar Island" data-type="island" cx="465" cy="1350" r="12" />
+    <circle id="indigo_plateau" data-name="Indigo Plateau" data-type="league" cx="170" cy="135" r="12" />
+    <circle id="viridian_forest" data-name="Viridian Forest" data-type="landmark" cx="455" cy="590" r="10" />
+    <circle id="mt_moon" data-name="Mt. Moon" data-type="landmark" cx="855" cy="285" r="10" />
+    <circle id="cerulean_cave" data-name="Cerulean Cave" data-type="landmark" cx="1175" cy="250" r="10" />
+    <circle id="bills_cottage" data-name="Sea Cottage" data-type="landmark" cx="1555" cy="100" r="10" />
+    <circle id="power_plant" data-name="Power Plant" data-type="landmark" cx="1690" cy="300" r="10" />
+    <circle id="rock_tunnel" data-name="Rock Tunnel" data-type="landmark" cx="1620" cy="355" r="10" />
+    <circle id="safari_zone" data-name="Safari Zone" data-type="landmark" cx="1040" cy="1010" r="10" />
+    <circle id="seafoam_islands" data-name="Seafoam Islands" data-type="island" cx="790" cy="1365" r="10" />
+    <circle id="victory_road" data-name="Victory Road" data-type="landmark" cx="225" cy="370" r="10" />
+    <circle id="reception_gate" data-name="Reception Gate" data-type="landmark" cx="205" cy="645" r="10" />
+    <circle id="ss_anne" data-name="S.S. Anne" data-type="landmark" cx="1170" cy="875" r="10" />
+  </g>
+</svg>

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="2304" height="1728" viewBox="0 0 2304 1728">
+  <g id="routes">
+    <path id="route_1" data-name="Route 1" data-type="land" d="M 2045 1475 L 2010 1320 L 1995 1175" />
+    <path id="route_2" data-name="Route 2" data-type="land" d="M 1995 1175 L 1850 1135 L 1725 1150" />
+    <path id="route_3" data-name="Route 3" data-type="land" d="M 1725 1150 L 1665 1030 L 1675 910" />
+    <path id="skyarrow_bridge" data-name="Skyarrow Bridge" data-type="bridge" d="M 1675 995 L 1465 1175 L 1285 1300" />
+    <path id="route_4" data-name="Route 4" data-type="land" d="M 1150 1155 L 1150 1005 L 1150 865" />
+    <path id="route_5" data-name="Route 5" data-type="land" d="M 1065 785 L 905 785 L 775 785" />
+    <path id="driftveil_drawbridge" data-name="Driftveil Drawbridge" data-type="bridge" d="M 775 785 L 670 840 L 575 865" />
+    <path id="route_6" data-name="Route 6" data-type="land" d="M 555 830 L 455 715 L 405 615" />
+    <path id="route_7" data-name="Route 7" data-type="land" d="M 465 545 L 595 450 L 725 360" />
+    <path id="route_8" data-name="Route 8" data-type="land" d="M 810 340 L 965 340 L 1110 345" />
+    <path id="tubeline_bridge" data-name="Tubeline Bridge" data-type="bridge" d="M 1235 345 L 1385 345 L 1525 345" />
+    <path id="route_9" data-name="Route 9" data-type="land" d="M 1525 345 L 1675 360 L 1805 400" />
+    <path id="route_10" data-name="Route 10" data-type="land" d="M 1150 285 L 1350 205 L 1465 130" />
+    <path id="route_11" data-name="Route 11" data-type="land" d="M 1340 490 L 1445 565 L 1530 620" />
+    <path id="village_bridge" data-name="Village Bridge" data-type="bridge" d="M 1530 620 L 1615 700 L 1695 775" />
+    <path id="marvelous_bridge" data-name="Marvelous Bridge" data-type="bridge" d="M 1370 785 L 1485 785 L 1585 785" />
+    <path id="route_13" data-name="Route 13" data-type="land" d="M 1920 515 L 2015 650 L 2065 785" />
+    <path id="route_14" data-name="Route 14" data-type="land" d="M 2065 785 L 1955 885 L 1845 960" />
+  </g>
+  <g id="pins">
+    <circle id="nuvema_town" data-name="Nuvema Town" data-type="town" cx="2045" cy="1475" r="10" />
+    <circle id="accumula_town" data-name="Accumula Town" data-type="town" cx="1995" cy="1175" r="10" />
+    <circle id="striaton_city" data-name="Striaton City" data-type="city" cx="1765" cy="1095" r="12" />
+    <circle id="nacrene_city" data-name="Nacrene City" data-type="city" cx="1690" cy="940" r="12" />
+    <circle id="castelia_city" data-name="Castelia City" data-type="city" cx="1150" cy="1335" r="12" />
+    <circle id="nimbasa_city" data-name="Nimbasa City" data-type="city" cx="1150" cy="835" r="12" />
+    <circle id="driftveil_city" data-name="Driftveil City" data-type="city" cx="560" cy="885" r="12" />
+    <circle id="mistralton_city" data-name="Mistralton City" data-type="city" cx="425" cy="545" r="12" />
+    <circle id="icirrus_city" data-name="Icirrus City" data-type="city" cx="760" cy="340" r="12" />
+    <circle id="opelucid_city" data-name="Opelucid City" data-type="city" cx="1145" cy="345" r="12" />
+    <circle id="lacunosa_town" data-name="Lacunosa Town" data-type="town" cx="1835" cy="400" r="10" />
+    <circle id="undella_town" data-name="Undella Town" data-type="town" cx="2090" cy="770" r="10" />
+    <circle id="black_white_city" data-name="White Forest / Black City" data-type="city" cx="1790" cy="965" r="12" />
+    <circle id="pokemon_league_unova" data-name="Pokémon League" data-type="league" cx="1485" cy="115" r="12" />
+    <circle id="entralink" data-name="Entralink" data-type="landmark" cx="1150" cy="560" r="12" />
+    <circle id="relic_castle" data-name="Relic Castle" data-type="landmark" cx="1310" cy="1005" r="10" />
+    <circle id="chargestone_cave" data-name="Chargestone Cave" data-type="landmark" cx="315" cy="685" r="10" />
+    <circle id="dragonspiral_tower" data-name="Dragonspiral Tower" data-type="landmark" cx="620" cy="215" r="10" />
+    <circle id="twist_mountain" data-name="Twist Mountain" data-type="landmark" cx="475" cy="405" r="10" />
+    <circle id="giant_chasm" data-name="Giant Chasm" data-type="landmark" cx="1820" cy="240" r="12" />
+    <circle id="pinwheel_forest" data-name="Pinwheel Forest" data-type="landmark" cx="1685" cy="1120" r="10" />
+    <circle id="liberty_garden" data-name="Liberty Garden" data-type="island" cx="550" cy="1340" r="10" />
+    <circle id="reversal_mountain" data-name="Reversal Mountain" data-type="landmark" cx="1795" cy="560" r="10" />
+  </g>
+</svg>

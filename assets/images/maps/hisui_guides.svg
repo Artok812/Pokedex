@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="2304" height="1728" viewBox="0 0 2304 1728">
+  <g id="routes">
+    <path id="jubilife_to_fieldlands" data-name="Fieldlands Trail" data-type="land" d="M 555 1230 L 685 1175 L 795 1075" />
+    <path id="fieldlands_to_mirelands" data-name="Mirelands Trail" data-type="land" d="M 885 1075 L 1110 1190 L 1355 1225" />
+    <path id="mirelands_to_coastlands" data-name="Coastlands Trail" data-type="land" d="M 1575 1115 L 1735 975 L 1850 855" />
+    <path id="fieldlands_to_highlands" data-name="Highlands Ascent" data-type="land" d="M 885 955 L 1065 815 L 1225 695" />
+    <path id="highlands_to_icelands" data-name="Icelands Pass" data-type="land" d="M 1115 585 L 875 430 L 635 320" />
+    <path id="coast_to_firespit" data-name="Firespit Crossing" data-type="sea" d="M 1835 615 L 1865 445 L 1895 280" />
+  </g>
+  <g id="pins">
+    <circle id="jubilife_village" data-name="Jubilife Village" data-type="town" cx="445" cy="1275" r="14" />
+    <circle id="grandtree_arena" data-name="Grandtree Arena" data-type="landmark" cx="800" cy="1030" r="10" />
+    <circle id="obsidian_fieldlands" data-name="Obsidian Fieldlands" data-type="landmark" cx="765" cy="705" r="12" />
+    <circle id="lake_verity_hisui" data-name="Lake Verity" data-type="lake" cx="255" cy="770" r="10" />
+    <circle id="crimson_mirelands" data-name="Crimson Mirelands" data-type="landmark" cx="1375" cy="1225" r="12" />
+    <circle id="solaceon_ruins_hisui" data-name="Solaceon Ruins" data-type="landmark" cx="1515" cy="1085" r="10" />
+    <circle id="cobalt_coastlands" data-name="Cobalt Coastlands" data-type="landmark" cx="1950" cy="875" r="12" />
+    <circle id="firespit_island" data-name="Firespit Island" data-type="island" cx="1915" cy="230" r="12" />
+    <circle id="mt_coronet_hisui" data-name="Mt. Coronet" data-type="landmark" cx="1150" cy="635" r="14" />
+    <circle id="temple_of_sinnoh" data-name="Temple of Sinnoh" data-type="league" cx="1120" cy="545" r="12" />
+    <circle id="moonview_arena" data-name="Moonview Arena" data-type="landmark" cx="1505" cy="525" r="10" />
+    <circle id="alabaster_icelands" data-name="Alabaster Icelands" data-type="landmark" cx="560" cy="300" r="12" />
+    <circle id="snowpoint_temple_hisui" data-name="Snowpoint Temple" data-type="landmark" cx="875" cy="155" r="10" />
+    <circle id="lake_acuity_hisui" data-name="Lake Acuity" data-type="lake" cx="565" cy="250" r="10" />
+  </g>
+</svg>

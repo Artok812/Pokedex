@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="2304" height="1728" viewBox="0 0 2304 1728">
+  <g id="routes">
+    <path id="route_29" data-name="Route 29" data-type="land" d="M 2070 1165 L 1915 1175 L 1780 1200" />
+    <path id="route_30" data-name="Route 30" data-type="land" d="M 1640 1200 L 1540 1110 L 1465 980" />
+    <path id="route_31" data-name="Route 31" data-type="land" d="M 1465 980 L 1480 860 L 1510 740" />
+    <path id="route_32" data-name="Route 32" data-type="land" d="M 1350 860 L 1320 960 L 1300 1070" />
+    <path id="route_33" data-name="Route 33" data-type="land" d="M 1300 1070 L 1220 1110 L 1140 1120" />
+    <path id="route_34" data-name="Route 34" data-type="land" d="M 1030 1080 L 960 990 L 920 910" />
+    <path id="route_35" data-name="Route 35" data-type="land" d="M 920 790 L 1040 730 L 1150 680" />
+    <path id="route_36" data-name="Route 36" data-type="land" d="M 1150 680 L 1260 660 L 1350 660" />
+    <path id="route_37" data-name="Route 37" data-type="land" d="M 1220 620 L 1185 560 L 1150 490" />
+    <path id="route_38" data-name="Route 38" data-type="land" d="M 1020 490 L 870 530 L 720 600" />
+    <path id="route_39" data-name="Route 39" data-type="land" d="M 720 600 L 650 670 L 605 735" />
+    <path id="route_40" data-name="Route 40" data-type="sea" d="M 555 835 L 495 940 L 420 1005" />
+    <path id="route_41" data-name="Route 41" data-type="sea" d="M 420 1005 L 555 1030 L 675 1000" />
+    <path id="route_42" data-name="Route 42" data-type="land" d="M 1210 470 L 1340 440 L 1460 400" />
+    <path id="route_43" data-name="Route 43" data-type="land" d="M 1550 380 L 1545 310 L 1540 250" />
+    <path id="route_44" data-name="Route 44" data-type="land" d="M 1620 400 L 1730 370 L 1825 320" />
+    <path id="route_45" data-name="Route 45" data-type="land" d="M 1920 340 L 2010 560 L 2060 800" />
+    <path id="route_46" data-name="Route 46" data-type="land" d="M 2060 800 L 2065 980 L 2070 1130" />
+    <path id="route_47" data-name="Route 47" data-type="land" d="M 300 1015 L 250 1120 L 245 1230" />
+    <path id="route_48" data-name="Route 48" data-type="land" d="M 245 1230 L 340 1280" />
+  </g>
+  <g id="pins">
+    <circle id="new_bark_town" data-name="New Bark Town" data-type="town" cx="2070" cy="1165" r="10" />
+    <circle id="cherrygrove_city" data-name="Cherrygrove City" data-type="city" cx="1765" cy="1215" r="12" />
+    <circle id="violet_city" data-name="Violet City" data-type="city" cx="1450" cy="690" r="12" />
+    <circle id="azalea_town" data-name="Azalea Town" data-type="town" cx="1090" cy="1135" r="10" />
+    <circle id="goldenrod_city" data-name="Goldenrod City" data-type="city" cx="905" cy="900" r="12" />
+    <circle id="ecruteak_city" data-name="Ecruteak City" data-type="city" cx="1145" cy="485" r="12" />
+    <circle id="olivine_city" data-name="Olivine City" data-type="city" cx="555" cy="790" r="12" />
+    <circle id="cianwood_city" data-name="Cianwood City" data-type="city" cx="290" cy="985" r="12" />
+    <circle id="mahogany_town" data-name="Mahogany Town" data-type="town" cx="1550" cy="400" r="10" />
+    <circle id="blackthorn_city" data-name="Blackthorn City" data-type="city" cx="1875" cy="315" r="12" />
+    <circle id="lake_of_rage" data-name="Lake of Rage" data-type="lake" cx="765" cy="240" r="12" />
+    <circle id="whirl_islands" data-name="Whirl Islands" data-type="island" cx="465" cy="1075" r="12" />
+    <circle id="ruins_of_alph" data-name="Ruins of Alph" data-type="landmark" cx="1435" cy="870" r="10" />
+    <circle id="ilex_forest" data-name="Ilex Forest" data-type="landmark" cx="1030" cy="1235" r="10" />
+    <circle id="mt_silver" data-name="Mt. Silver" data-type="landmark" cx="2060" cy="215" r="12" />
+    <circle id="dragons_den" data-name="Dragon's Den" data-type="landmark" cx="1940" cy="220" r="10" />
+    <circle id="national_park" data-name="National Park" data-type="landmark" cx="930" cy="715" r="10" />
+    <circle id="burn_tower" data-name="Bell &amp; Burned Towers" data-type="landmark" cx="1225" cy="380" r="10" />
+    <circle id="olivine_lighthouse" data-name="Glitter Lighthouse" data-type="landmark" cx="380" cy="725" r="10" />
+    <circle id="ice_path" data-name="Ice Path" data-type="landmark" cx="1760" cy="255" r="10" />
+    <circle id="union_cave" data-name="Union Cave" data-type="landmark" cx="1285" cy="1025" r="10" />
+  </g>
+</svg>

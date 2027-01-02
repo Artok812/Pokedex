@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="2048" viewBox="0 0 2048 2048">
+  <g id="routes">
+    <path id="south_province" data-name="South Province" data-type="land" d="M 1030 1775 L 1030 1630 L 1025 1470" />
+    <path id="west_province" data-name="West Province" data-type="land" d="M 885 1375 L 620 1295 L 470 1075 L 620 960" />
+    <path id="east_province" data-name="East Province" data-type="land" d="M 1165 1380 L 1435 1295 L 1665 1045 L 1445 960" />
+    <path id="north_province" data-name="North Province" data-type="land" d="M 1025 715 L 1085 520 L 965 360" />
+  </g>
+  <g id="pins">
+    <circle id="cabo_poco" data-name="Cabo Poco" data-type="town" cx="1015" cy="1845" r="10" />
+    <circle id="los_platos" data-name="Los Platos" data-type="town" cx="1025" cy="1665" r="10" />
+    <circle id="mesagoza" data-name="Mesagoza" data-type="city" cx="1025" cy="1475" r="14" />
+    <circle id="area_zero" data-name="Area Zero (Great Crater)" data-type="landmark" cx="1005" cy="1135" r="16" />
+    <circle id="cortondo" data-name="Cortondo" data-type="town" cx="620" cy="1475" r="10" />
+    <circle id="alfornada" data-name="Alfornada" data-type="town" cx="380" cy="1725" r="10" />
+    <circle id="cascarrafa" data-name="Cascarrafa" data-type="city" cx="615" cy="965" r="12" />
+    <circle id="porto_marinada" data-name="Porto Marinada" data-type="town" cx="220" cy="875" r="10" />
+    <circle id="asado_desert" data-name="Asado Desert" data-type="landmark" cx="380" cy="975" r="10" />
+    <circle id="medali" data-name="Medali" data-type="town" cx="855" cy="845" r="10" />
+    <circle id="artazon" data-name="Artazon" data-type="town" cx="1595" cy="1465" r="10" />
+    <circle id="levincia" data-name="Levincia" data-type="city" cx="1765" cy="1075" r="12" />
+    <circle id="zapapico" data-name="Zapapico" data-type="town" cx="1370" cy="975" r="10" />
+    <circle id="montenevera" data-name="Montenevera" data-type="town" cx="1115" cy="545" r="10" />
+    <circle id="glaseado_mountain" data-name="Glaseado Mountain" data-type="landmark" cx="1145" cy="415" r="12" />
+    <circle id="casseroya_lake" data-name="Casseroya Lake" data-type="lake" cx="465" cy="485" r="12" />
+    <circle id="tagtree_thicket" data-name="Tagtree Thicket" data-type="landmark" cx="1415" cy="695" r="10" />
+    <circle id="north_province_area_3" data-name="Fury Falls" data-type="landmark" cx="1725" cy="695" r="10" />
+    <circle id="pokemon_league_paldea" data-name="Pokémon League" data-type="league" cx="815" cy="1335" r="12" />
+  </g>
+</svg>

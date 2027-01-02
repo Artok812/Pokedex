@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="2304" height="1728" viewBox="0 0 2304 1728">
+  <g id="routes">
+    <path id="route_1" data-name="Route 1" data-type="land" d="M 1640 1320 L 1545 1230 L 1465 1140" />
+    <path id="route_2" data-name="Route 2" data-type="land" d="M 1465 1140 L 1385 1030 L 1345 940" />
+    <path id="route_4" data-name="Route 4" data-type="land" d="M 1345 940 L 1275 820 L 1210 735" />
+    <path id="route_5" data-name="Route 5" data-type="land" d="M 1070 725 L 950 775 L 860 810" />
+    <path id="route_6" data-name="Route 6" data-type="land" d="M 800 770 L 750 675 L 700 595" />
+    <path id="route_7" data-name="Route 7" data-type="land" d="M 800 845 L 675 945 L 575 1035" />
+    <path id="route_8" data-name="Route 8" data-type="land" d="M 525 1080 L 420 1125 L 350 1185" />
+    <path id="route_9" data-name="Route 9" data-type="land" d="M 350 1185 L 265 1075 L 220 960" />
+    <path id="route_10" data-name="Route 10" data-type="land" d="M 275 880 L 395 795 L 535 725" />
+    <path id="route_11" data-name="Route 11" data-type="land" d="M 535 725 L 650 650 L 755 550" />
+    <path id="route_12" data-name="Route 12" data-type="land" d="M 810 490 L 955 480 L 1075 495" />
+    <path id="route_13" data-name="Route 13" data-type="land" d="M 1075 495 L 1140 545" />
+    <path id="route_14" data-name="Route 14" data-type="land" d="M 1180 510 L 1225 400 L 1275 295" />
+    <path id="route_15" data-name="Route 15" data-type="land" d="M 1345 310 L 1475 375 L 1595 450" />
+    <path id="route_16" data-name="Route 16" data-type="land" d="M 1595 450 L 1525 565 L 1445 625" />
+    <path id="route_17" data-name="Route 17" data-type="land" d="M 1715 490 L 1765 605 L 1790 695" />
+    <path id="route_18" data-name="Route 18" data-type="land" d="M 1790 795 L 1850 935 L 1945 1015" />
+    <path id="route_19" data-name="Route 19" data-type="land" d="M 1945 1015 L 1965 1135 L 1975 1235" />
+    <path id="route_20" data-name="Route 20" data-type="land" d="M 1940 1300 L 1850 1350" />
+    <path id="route_21" data-name="Route 21" data-type="land" d="M 1740 420 L 1855 360 L 1970 300" />
+    <path id="route_22" data-name="Route 22" data-type="land" d="M 1970 300 L 2050 240" />
+  </g>
+  <g id="pins">
+    <circle id="vaniville_town" data-name="Vaniville Town" data-type="town" cx="1635" cy="1340" r="10" />
+    <circle id="aquacorde_town" data-name="Aquacorde Town" data-type="town" cx="1555" cy="1225" r="10" />
+    <circle id="santalune_city" data-name="Santalune City" data-type="city" cx="1370" cy="955" r="12" />
+    <circle id="lumiose_city" data-name="Lumiose City" data-type="city" cx="1165" cy="655" r="14" />
+    <circle id="camphrier_town" data-name="Camphrier Town" data-type="town" cx="845" cy="825" r="10" />
+    <circle id="ambrette_town" data-name="Ambrette Town" data-type="town" cx="445" cy="1255" r="10" />
+    <circle id="cyllage_city" data-name="Cyllage City" data-type="city" cx="275" cy="1090" r="12" />
+    <circle id="geosenge_town" data-name="Geosenge Town" data-type="town" cx="220" cy="905" r="10" />
+    <circle id="shalour_city" data-name="Shalour City" data-type="city" cx="765" cy="495" r="12" />
+    <circle id="coumarine_city" data-name="Coumarine City" data-type="city" cx="760" cy="415" r="12" />
+    <circle id="laverre_city" data-name="Laverre City" data-type="city" cx="1315" cy="280" r="12" />
+    <circle id="dendemille_town" data-name="Dendemille Town" data-type="town" cx="1635" cy="445" r="10" />
+    <circle id="anistar_city" data-name="Anistar City" data-type="city" cx="1790" cy="725" r="12" />
+    <circle id="couriway_town" data-name="Couriway Town" data-type="town" cx="1950" cy="1025" r="10" />
+    <circle id="snowbelle_city" data-name="Snowbelle City" data-type="city" cx="1980" cy="1290" r="12" />
+    <circle id="kiloude_city" data-name="Kiloude City" data-type="city" cx="2045" cy="850" r="12" />
+    <circle id="pokemon_league_kalos" data-name="Pokémon League" data-type="league" cx="2110" cy="205" r="12" />
+    <circle id="prism_tower" data-name="Prism Tower" data-type="landmark" cx="1165" cy="635" r="10" />
+    <circle id="tower_of_mastery" data-name="Tower of Mastery" data-type="landmark" cx="565" cy="270" r="10" />
+    <circle id="parfum_palace" data-name="Parfum Palace" data-type="landmark" cx="705" cy="645" r="10" />
+    <circle id="anistar_sundial" data-name="Anistar Sundial" data-type="landmark" cx="1790" cy="660" r="10" />
+    <circle id="geosenge_stones" data-name="Route 10 Menhirs" data-type="landmark" cx="200" cy="715" r="10" />
+  </g>
+</svg>

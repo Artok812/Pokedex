@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="2304" height="1728" viewBox="0 0 2304 1728">
+  <g id="routes">
+    <path id="north_blvd" data-name="North Boulevard" data-type="land" d="M 1152 210 L 1152 540 L 1152 720" />
+    <path id="south_blvd" data-name="South Boulevard" data-type="land" d="M 1152 1010 L 1152 1280 L 1152 1515" />
+    <path id="vernier_ave" data-name="Vernal Avenue" data-type="land" d="M 1152 864 L 1545 864 L 1850 864" />
+    <path id="autumnal_ave" data-name="Autumnal Avenue" data-type="land" d="M 1152 864 L 760 864 L 460 864" />
+    <path id="ring_promenade" data-name="Outer Wall Ring" data-type="land" d="M 1152 120 L 1665 280 L 1945 864 L 1665 1445 L 1152 1595 L 640 1445 L 360 864 L 640 280 L 1152 120" />
+  </g>
+  <g id="pins">
+    <circle id="prism_tower_za" data-name="Prism Tower (Centrico)" data-type="landmark" cx="1152" cy="864" r="16" />
+    <circle id="vert_sector" data-name="Vert District" data-type="city" cx="1635" cy="955" r="12" />
+    <circle id="bleu_sector" data-name="Bleu District" data-type="city" cx="725" cy="1165" r="12" />
+    <circle id="jaune_sector" data-name="Jaune District" data-type="city" cx="1515" cy="480" r="12" />
+    <circle id="magenta_sector" data-name="Magenta District" data-type="city" cx="725" cy="520" r="12" />
+    <circle id="rouge_sector" data-name="Rouge District" data-type="city" cx="1152" cy="430" r="12" />
+    <circle id="north_gate" data-name="North Gate" data-type="landmark" cx="1152" cy="115" r="10" />
+    <circle id="south_gate" data-name="South Gate" data-type="landmark" cx="1152" cy="1595" r="10" />
+    <circle id="west_canal" data-name="West Canal Lock" data-type="landmark" cx="315" cy="835" r="10" />
+    <circle id="east_plaza" data-name="East Garden Plaza" data-type="landmark" cx="1765" cy="895" r="10" />
+    <circle id="south_canal" data-name="South River Bridge" data-type="landmark" cx="1615" cy="1485" r="10" />
+    <circle id="wild_zone_nw" data-name="Construction Zone NW" data-type="landmark" cx="755" cy="585" r="10" />
+    <circle id="wild_zone_se" data-name="Construction Zone SE" data-type="landmark" cx="1535" cy="1185" r="10" />
+  </g>
+</svg>

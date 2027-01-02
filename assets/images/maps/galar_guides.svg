@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1664" height="2496" viewBox="0 0 1664 2496">
+  <g id="routes">
+    <path id="route_1" data-name="Route 1" data-type="land" d="M 940 2325 L 860 2235 L 775 2145" />
+    <path id="route_2" data-name="Route 2" data-type="land" d="M 775 2145 L 885 2040 L 965 1945" />
+    <path id="route_3" data-name="Route 3" data-type="land" d="M 855 1515 L 885 1645 L 925 1745" />
+    <path id="route_4" data-name="Route 4" data-type="land" d="M 650 1445 L 555 1405 L 470 1375" />
+    <path id="route_5" data-name="Route 5" data-type="land" d="M 655 1350 L 820 1315 L 995 1300" />
+    <path id="route_6" data-name="Route 6" data-type="land" d="M 625 1075 L 520 1005 L 440 945" />
+    <path id="route_7" data-name="Route 7" data-type="land" d="M 895 1035 L 975 940 L 1045 840" />
+    <path id="route_8" data-name="Route 8" data-type="land" d="M 935 765 L 885 685 L 845 620" />
+    <path id="route_9" data-name="Route 9" data-type="sea" d="M 1075 840 L 1180 945 L 1285 1020" />
+    <path id="route_10" data-name="Route 10" data-type="land" d="M 1055 625 L 1075 510 L 1095 395" />
+  </g>
+  <g id="pins">
+    <circle id="postwick" data-name="Postwick" data-type="town" cx="955" cy="2335" r="10" />
+    <circle id="wedgehurst" data-name="Wedgehurst" data-type="town" cx="765" cy="2140" r="10" />
+    <circle id="slumbering_weald" data-name="Slumbering Weald" data-type="landmark" cx="265" cy="2140" r="12" />
+    <circle id="motostoke" data-name="Motostoke" data-type="city" cx="460" cy="1475" r="14" />
+    <circle id="turffield" data-name="Turffield" data-type="town" cx="1015" cy="1330" r="10" />
+    <circle id="hulbury" data-name="Hulbury" data-type="city" cx="1295" cy="1395" r="12" />
+    <circle id="hammerlocke" data-name="Hammerlocke" data-type="city" cx="840" cy="1095" r="14" />
+    <circle id="stow_on_side" data-name="Stow-on-Side" data-type="town" cx="405" cy="955" r="12" />
+    <circle id="ballonlea" data-name="Ballonlea" data-type="town" cx="375" cy="600" r="12" />
+    <circle id="glimwood_tangle" data-name="Glimwood Tangle" data-type="landmark" cx="315" cy="705" r="10" />
+    <circle id="circhester" data-name="Circhester" data-type="city" cx="980" cy="725" r="12" />
+    <circle id="spikemuth" data-name="Spikemuth" data-type="town" cx="1310" cy="1010" r="12" />
+    <circle id="wyndon" data-name="Wyndon" data-type="league" cx="1105" cy="315" r="14" />
+    <circle id="rose_tower" data-name="Rose Tower" data-type="landmark" cx="1105" cy="220" r="10" />
+    <circle id="isle_of_armor" data-name="Isle of Armor" data-type="island" cx="1415" cy="975" r="12" />
+  </g>
+</svg>

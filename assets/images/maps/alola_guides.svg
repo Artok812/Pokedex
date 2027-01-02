@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="2304" height="1728" viewBox="0 0 2304 1728">
+  <g id="routes">
+    <path id="melemele_sea" data-name="Melemele Sea" data-type="sea" d="M 620 660 L 895 795 L 1065 860" />
+    <path id="kalae_bay_to_akala" data-name="Melemele to Akala" data-type="sea" d="M 885 335 L 1165 265 L 1435 280" />
+    <path id="akala_to_aether" data-name="Akala to Aether" data-type="sea" d="M 1415 585 L 1280 735 L 1195 825" />
+    <path id="aether_to_ulaula" data-name="Aether to Ula'ula" data-type="sea" d="M 1225 915 L 1365 1030 L 1475 1120" />
+    <path id="poni_to_aether" data-name="Poni to Aether" data-type="sea" d="M 790 1120 L 950 990 L 1095 895" />
+    <path id="melemele_to_poni" data-name="Melemele to Poni" data-type="sea" d="M 410 735 L 320 900 L 370 1075" />
+    <path id="ulaula_to_poni" data-name="Ula'ula to Poni" data-type="sea" d="M 1340 1440 L 1075 1510 L 820 1425" />
+    <path id="akala_to_ulaula" data-name="Akala to Ula'ula" data-type="sea" d="M 1920 695 L 2010 925 L 1945 1140" />
+  </g>
+  <g id="pins">
+    <circle id="hauoli_city" data-name="Hau'oli City" data-type="city" cx="465" cy="610" r="12" />
+    <circle id="iki_town" data-name="Iki Town" data-type="town" cx="620" cy="480" r="10" />
+    <circle id="ten_carat_hill" data-name="Ten Carat Hill" data-type="landmark" cx="310" cy="390" r="10" />
+    <circle id="aether_paradise" data-name="Aether Paradise" data-type="island" cx="1150" cy="865" r="14" />
+    <circle id="heahea_city" data-name="Heahea City" data-type="city" cx="1410" cy="545" r="12" />
+    <circle id="paniola_town" data-name="Paniola Town" data-type="town" cx="1635" cy="450" r="10" />
+    <circle id="wela_volcano" data-name="Wela Volcano Park" data-type="landmark" cx="1615" cy="275" r="12" />
+    <circle id="konikoni_city" data-name="Konikoni City" data-type="city" cx="1370" cy="635" r="12" />
+    <circle id="hano_grand_resort" data-name="Hano Grand Resort" data-type="landmark" cx="1985" cy="535" r="10" />
+    <circle id="lush_jungle" data-name="Lush Jungle" data-type="landmark" cx="1775" cy="490" r="10" />
+    <circle id="malie_city" data-name="Malie City" data-type="city" cx="1965" cy="1285" r="12" />
+    <circle id="po_town" data-name="Po Town" data-type="town" cx="1445" cy="1115" r="10" />
+    <circle id="mount_lanakila" data-name="Mount Lanakila" data-type="league" cx="1635" cy="1250" r="12" />
+    <circle id="mount_hokulani" data-name="Hokulani Observatory" data-type="landmark" cx="1790" cy="965" r="10" />
+    <circle id="tapu_village" data-name="Tapu Village" data-type="town" cx="1365" cy="1335" r="10" />
+    <circle id="haina_desert" data-name="Haina Desert" data-type="landmark" cx="1495" cy="1445" r="10" />
+    <circle id="seafolk_village" data-name="Seafolk Village" data-type="town" cx="690" cy="1355" r="10" />
+    <circle id="vast_poni_canyon" data-name="Vast Poni Canyon" data-type="landmark" cx="350" cy="1105" r="12" />
+    <circle id="altar_sunne_moone" data-name="Altar of the Sunne / Moone" data-type="landmark" cx="365" cy="995" r="10" />
+    <circle id="poni_meadow" data-name="Poni Wilds" data-type="landmark" cx="535" cy="1235" r="10" />
+  </g>
+</svg>

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="2304" height="1728" viewBox="0 0 2304 1728">
+  <g id="routes">
+    <path id="route_101" data-name="Route 101" data-type="land" d="M 595 1300 L 580 1210 L 580 1135" />
+    <path id="route_102" data-name="Route 102" data-type="land" d="M 540 1110 L 420 1120 L 325 1110" />
+    <path id="route_103" data-name="Route 103" data-type="land" d="M 580 1070 L 660 1035 L 735 1035" />
+    <path id="route_104" data-name="Route 104" data-type="land" d="M 270 1060 L 230 930 L 230 810" />
+    <path id="route_105" data-name="Route 105" data-type="sea" d="M 205 1150 L 185 1330 L 265 1445" />
+    <path id="route_106" data-name="Route 106" data-type="sea" d="M 265 1445 L 350 1510" />
+    <path id="route_107" data-name="Route 107" data-type="sea" d="M 465 1510 L 660 1475 L 775 1380" />
+    <path id="route_109" data-name="Route 109" data-type="sea" d="M 800 1320 L 820 1220" />
+    <path id="route_110" data-name="Route 110" data-type="bridge" d="M 820 1120 L 820 960 L 810 825" />
+    <path id="route_111" data-name="Route 111" data-type="land" d="M 810 730 L 810 560 L 800 410" />
+    <path id="route_112" data-name="Route 112" data-type="land" d="M 760 560 L 640 500 L 585 415" />
+    <path id="route_113" data-name="Route 113" data-type="land" d="M 555 340 L 420 340 L 340 420" />
+    <path id="route_114" data-name="Route 114" data-type="land" d="M 305 495 L 250 615 L 250 725" />
+    <path id="route_115" data-name="Route 115" data-type="land" d="M 230 740 L 255 680" />
+    <path id="route_116" data-name="Route 116" data-type="land" d="M 345 770 L 460 760 L 555 765" />
+    <path id="route_117" data-name="Route 117" data-type="land" d="M 740 770 L 620 770 L 520 770" />
+    <path id="route_118" data-name="Route 118" data-type="land" d="M 885 775 L 995 775 L 1110 770" />
+    <path id="route_119" data-name="Route 119" data-type="land" d="M 1110 770 L 1130 620 L 1140 465" />
+    <path id="route_120" data-name="Route 120" data-type="land" d="M 1220 425 L 1365 445 L 1480 480" />
+    <path id="route_121" data-name="Route 121" data-type="land" d="M 1480 480 L 1585 495 L 1665 515" />
+    <path id="route_124" data-name="Route 124" data-type="sea" d="M 1765 530 L 1915 535 L 2015 565" />
+    <path id="route_126" data-name="Route 126" data-type="sea" d="M 1995 660 L 1885 760 L 1795 855" />
+    <path id="route_128" data-name="Route 128" data-type="sea" d="M 2050 675 L 2085 835 L 2095 965" />
+    <path id="route_130" data-name="Route 130" data-type="sea" d="M 1645 1295 L 1445 1350 L 1275 1345" />
+    <path id="route_132" data-name="Route 132" data-type="sea" d="M 1150 1345 L 985 1345 L 860 1310" />
+  </g>
+  <g id="pins">
+    <circle id="littleroot_town" data-name="Littleroot Town" data-type="town" cx="595" cy="1335" r="10" />
+    <circle id="oldale_town" data-name="Oldale Town" data-type="town" cx="580" cy="1110" r="10" />
+    <circle id="petalburg_city" data-name="Petalburg City" data-type="city" cx="305" cy="1105" r="12" />
+    <circle id="rustboro_city" data-name="Rustboro City" data-type="city" cx="245" cy="775" r="12" />
+    <circle id="dewford_town" data-name="Dewford Town" data-type="island" cx="400" cy="1510" r="10" />
+    <circle id="slateport_city" data-name="Slateport City" data-type="city" cx="815" cy="1165" r="12" />
+    <circle id="mauville_city" data-name="Mauville City" data-type="city" cx="815" cy="775" r="12" />
+    <circle id="verdanturf_town" data-name="Verdanturf Town" data-type="town" cx="585" cy="770" r="10" />
+    <circle id="lavaridge_town" data-name="Lavaridge Town" data-type="town" cx="540" cy="400" r="10" />
+    <circle id="fallarbor_town" data-name="Fallarbor Town" data-type="town" cx="385" cy="365" r="10" />
+    <circle id="fortree_city" data-name="Fortree City" data-type="city" cx="1155" cy="445" r="12" />
+    <circle id="lilycove_city" data-name="Lilycove City" data-type="city" cx="1685" cy="520" r="12" />
+    <circle id="mossdeep_city" data-name="Mossdeep City" data-type="island" cx="2045" cy="600" r="12" />
+    <circle id="sootopolis_city" data-name="Sootopolis City" data-type="island" cx="1775" cy="875" r="12" />
+    <circle id="pacifidlog_town" data-name="Pacifidlog Town" data-type="island" cx="1215" cy="1345" r="10" />
+    <circle id="ever_grande_city" data-name="Ever Grande City" data-type="league" cx="2110" cy="1015" r="12" />
+    <circle id="mt_chimney" data-name="Mt. Chimney" data-type="landmark" cx="695" cy="235" r="12" />
+    <circle id="mt_pyre" data-name="Mt. Pyre" data-type="landmark" cx="1440" cy="770" r="12" />
+    <circle id="sky_pillar" data-name="Sky Pillar" data-type="landmark" cx="1795" cy="1265" r="10" />
+    <circle id="meteor_falls" data-name="Meteor Falls" data-type="landmark" cx="215" cy="570" r="10" />
+    <circle id="weather_institute" data-name="Weather Institute" data-type="landmark" cx="1135" cy="310" r="10" />
+    <circle id="safari_zone_hoenn" data-name="Safari Zone" data-type="landmark" cx="1480" cy="365" r="10" />
+    <circle id="desert_hoenn" data-name="Hoenn Desert" data-type="landmark" cx="855" cy="485" r="10" />
+    <circle id="southern_island" data-name="Southern Island" data-type="island" cx="905" cy="1535" r="10" />
+  </g>
+</svg>
