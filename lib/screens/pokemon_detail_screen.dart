@@ -9,10 +9,12 @@ import '../services/fakemon_storage_service.dart';
 
 class PokemonDetailScreen extends StatefulWidget {
   final int initialPokemonId;
+  final Set<int>? regionalDexMemberIds;
 
   const PokemonDetailScreen({
     super.key,
     required this.initialPokemonId,
+    this.regionalDexMemberIds,
   });
 
   @override
@@ -230,7 +232,10 @@ class _PokemonDetailScreenState extends State<PokemonDetailScreen> {
                   },
                   children: [
                     SingleChildScrollView(
-                      child: PokemonDetailInline(pokemonId: id),
+                      child: PokemonDetailInline(
+                        pokemonId: id,
+                        regionalDexMemberIds: widget.regionalDexMemberIds,
+                      ),
                     ),
                     PokemonMovesTab(pokemonId: id),
                   ],

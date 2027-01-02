@@ -2,3 +2,11 @@
 
 ## 2. Interactive Main Series Region Maps (InteractiveViewer / Canvas Hotspots)
 fetch same art style images for all regions and support routes
+
+## 3. From old stash b6a5b283f2f6acb694c63ab25d9be4d6e10b0c69 (stash@{0}, base a381512)
+- Delete protection in Imagination Island: block deleting a Fakemon, custom move, or custom ability if it is still assigned to any Pokémon, roster, or team, and show a clear explanation dialog.
+- Edit existing custom moves & abilities: reuse the create dialog in edit mode (name, type, category, power, accuracy, PP, and description).
+- Full-screen Move Detail view: add a dedicated MoveDetailScreen instead of only showing a modal dialog.
+- Hidden abilities support on Pokemon: add hiddenAbilities, parse is_hidden from JSON, preserve it in toJson(), and expose isAbilityHidden(...).
+- Custom abilities in Rosters & Backups: include assigned custom abilities in the roster ability selector, preserve pokemonIds for assignedPokemon in backups, and pass isRosterMode: true when opening Pokémon details from rosters.
+- Test cleanup: guard Hive.close() / tempDir.deleteSync() in test/roster_pool_optimization_test.dart and dispose pokemonProvider.

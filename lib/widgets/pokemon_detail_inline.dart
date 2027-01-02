@@ -20,8 +20,13 @@ import '../utils/string_utils.dart' show normalizePokemonSlug;
 
 class PokemonDetailInline extends StatefulWidget {
   final int pokemonId;
+  final Set<int>? regionalDexMemberIds;
 
-  const PokemonDetailInline({super.key, required this.pokemonId});
+  const PokemonDetailInline({
+    super.key,
+    required this.pokemonId,
+    this.regionalDexMemberIds,
+  });
 
   @override
   State<PokemonDetailInline> createState() => _PokemonDetailInlineState();
@@ -303,14 +308,17 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
         isRoot: true,
       );
 
+      final dexMemberIds = widget.regionalDexMemberIds;
+      final inRegionalDex = dexMemberIds != null;
+
       // =========================================================================
       // ARCHITECTURAL DECISION: Guard Custom Evolution Descendants
       // -------------------------------------------------------------------------
       // Custom descendants are appended AFTER _adjustTree expands official forms,
-      // and ONLY when viewing a custom Fakemon, preventing custom Fakemon from
-      // leaking into official Pokédex entries while matching exact varieties.
+      // and ONLY when viewing a custom Fakemon OR when viewing from a Regional
+      // Dex (where only Fakemon present in that dex are included).
       // =========================================================================
-      if (rootMon.isCustom) {
+      if (rootMon.isCustom || inRegionalDex) {
         final allCustomList = FakemonStorageService.loadAllFakemon();
         final visitedBranchIds = <int>{};
 
@@ -341,6 +349,9 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
           final directChildren =
               allCustomList.where((custom) {
                 if (custom.id == node.pokemon.id) return false;
+                if (inRegionalDex && !dexMemberIds.contains(custom.id)) {
+                  return false;
+                }
                 final fromTarget =
                     custom.effectiveEvolvesFrom ??
                     ((custom.customRelationType == 'evolution' ||
@@ -535,10 +546,19 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
         await buildCustomTree(adjustedRoot);
       }
 
-      if (adjustedRoot.evolvesTo.isNotEmpty ||
-          !isOfficialRoot ||
-          (officialRootId != null && officialRootId != pokemon.id)) {
-        evoChain = EvolutionChain(id: chainId, root: adjustedRoot);
+      // When viewing from a Regional Dex, strip out Pokémon not in that dex
+      // (e.g. hide official Politoed when replaced by a custom regional Politoed).
+      EvolutionNode? finalRoot = adjustedRoot;
+      if (inRegionalDex) {
+        final allowedIds = <int>{...dexMemberIds, widget.pokemonId};
+        finalRoot = _filterEvolutionTreeForDex(adjustedRoot, allowedIds);
+      }
+
+      if (finalRoot != null &&
+          (finalRoot.evolvesTo.isNotEmpty ||
+              !isOfficialRoot ||
+              (officialRootId != null && officialRootId != pokemon.id))) {
+        evoChain = EvolutionChain(id: chainId, root: finalRoot);
       }
 
       if (mounted) {
@@ -557,6 +577,42 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
         });
       }
     }
+  }
+
+  EvolutionNode? _filterEvolutionTreeForDex(
+    EvolutionNode root,
+    Set<int> allowedIds,
+  ) {
+    List<EvolutionNode> filterNode(EvolutionNode node) {
+      final keptChildren = <EvolutionNode>[];
+      for (final child in node.evolvesTo) {
+        keptChildren.addAll(filterNode(child));
+      }
+      if (allowedIds.contains(node.pokemon.id)) {
+        return [
+          EvolutionNode(
+            pokemon: node.pokemon,
+            evolvesTo: keptChildren,
+            evolutionDetails: node.evolutionDetails,
+          ),
+        ];
+      }
+      return keptChildren;
+    }
+
+    final surviving = filterNode(root);
+    if (surviving.isEmpty) return null;
+    if (surviving.length == 1) return surviving.first;
+
+    bool containsCurrent(EvolutionNode n) {
+      if (n.pokemon.id == widget.pokemonId) return true;
+      return n.evolvesTo.any(containsCurrent);
+    }
+
+    return surviving.firstWhere(
+      containsCurrent,
+      orElse: () => surviving.first,
+    );
   }
 
   String _getRegionSuffix(String name) {
@@ -1019,6 +1075,9 @@ class _PokemonDetailInlineState extends State<PokemonDetailInline> {
   String _getNodeDisplayName(EvolutionNode node, List<EvolutionNode> siblings) {
     final name = node.pokemon.name;
     final formatted = node.pokemon.displayName;
+
+    // Never prepend an official region name (e.g. "Kanto") to custom Fakemon.
+    if (node.pokemon.id < 0) return formatted;
 
     final isStandard =
         !name.contains('-alola') &&

@@ -122,10 +122,15 @@ class BuildPokedexScreenState extends State<BuildPokedexScreen>
   }
 
   void _openDetail(int pokemonId) {
+    final activeDex = context.read<RegionalDexProvider>().activeDex;
+    final memberIds = activeDex?.pokemonIds.toSet();
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => PokemonDetailScreen(initialPokemonId: pokemonId),
+        builder: (_) => PokemonDetailScreen(
+          initialPokemonId: pokemonId,
+          regionalDexMemberIds: memberIds,
+        ),
       ),
     );
   }
